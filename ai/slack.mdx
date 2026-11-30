@@ -59,16 +59,23 @@ Ask for a change ("block this promoter", "accept these applications", "update th
 In FirstPromoter, **Settings › Integrations › Slack › Manage** shows:
 
 - **Workspace**: what's connected, by whom and when.
+- **Notifications**: program events posted to channels, with a switch to pause each one, **Edit** and **Remove**.
 - **Linked members**: who has linked which Slack user, with **Unlink** (for example when someone leaves).
-- **Channels**: where the app may answer, with **Notifications** and **Remove**.
+- **Channels the agent answers in**: where the app may answer, with **Remove**.
 
 ## Notifications
 
-FirstPromoter can post program events to a channel, like a [webhook](/webhooks-v2/overview): new promoters, referrals, commissions, payouts and the rest of the webhook events. In **Manage**, click **Notifications** next to a channel, pick the events and, optionally, the campaigns (all by default), then **Save**.
+FirstPromoter can post program events to a channel, like a [webhook](/webhooks-v2/overview): new promoters, referrals, commissions, payouts and the rest of the webhook events. In **Manage**, click **New notification**:
+
+<Steps>
+  <Step title="What to send">Pick the events and, optionally, the campaigns (all by default).</Step>
+  <Step title="Channel">Pick the channel. Every public channel is listed; a private channel shows up once you invite `@FirstPromoter` to it (then click **Refresh channels**).</Step>
+  <Step title="Review">Check the details and click **Create notification**. FirstPromoter posts a short message in the channel right away, so you can see it arrives.</Step>
+</Steps>
 
 - Each message says what happened, to which promoter, for how much, what changed and who did it, and links to the promoter in FirstPromoter.
-- Only channels where FirstPromoter is allowed can get notifications. To add one, mention `@FirstPromoter` there and allow it.
-- If the app is removed from the channel, its notifications stop.
+- If the channel is archived or deleted, or the app is removed from a private channel, the notification stops and **Manage** says why. Fix it, then turn it back on.
+- Workspaces connected before notifications need **Add to Slack** once more (shown in **Manage**) so FirstPromoter can list and post in channels. Nothing else changes.
 
 **Disconnect** stops it at once and deletes the workspace's connection, links, channel approvals and its Slack conversations. The app then can't do anything in Slack; to remove it from the workspace's app list too, a Slack admin removes **FirstPromoter** under **Apps** in Slack. Removing the app in Slack first disconnects it the same way.
 
