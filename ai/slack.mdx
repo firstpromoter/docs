@@ -38,7 +38,7 @@ The app answers with your FirstPromoter permissions: it shows only what your rol
 ## Ask
 
 - **Direct message**: open **FirstPromoter** in Slack's sidebar (the agent's **Messages** tab) and ask. Suggested prompts are built from your program, such as promoters waiting for approval.
-- **In a channel**: mention `@FirstPromoter`. Answers appear in a thread under your message and are visible to everyone in the channel, so the first time, a linked member allows FirstPromoter in that channel. In a channel, mention it again for a follow-up.
+- **In a channel**: invite `@FirstPromoter` to the channel, then mention it. Answers appear in a thread under your message and are visible to everyone in the channel. Mention it again for a follow-up. It doesn't answer in channels shared with other companies (Slack Connect); to stop it answering in a channel, remove it from that channel in Slack.
 
 While it works, the thread shows **Working…** with a **Stop** button. Send `help` for a reminder of what it can do.
 
@@ -60,8 +60,17 @@ In FirstPromoter, **Settings › Integrations › Slack › Manage** shows:
 
 - **Workspace**: what's connected, by whom and when.
 - **Notifications**: program events posted to channels, with a switch to pause each one, **Edit** and **Remove**.
-- **Linked members**: who has linked which Slack user, with **Unlink** (for example when someone leaves).
-- **Channels the agent answers in**: where the app may answer, with **Remove**.
+- **Affiliates**: whether affiliates in the workspace may ask about their own account (off by default).
+- **Linked members**: who has linked which Slack user, with **Unlink** (for example when someone leaves). Affiliates are marked as such.
+
+## Affiliates
+
+Turn on **Affiliates** in **Manage** to let affiliates who are members of your Slack workspace ask about their own account. When they first message FirstPromoter, they click **I’m an affiliate**, sign in to your affiliate portal and confirm with Slack. Then they can ask, in a direct message, about their referrals, commissions, payouts, links and promo codes.
+
+- They see only their own data, exactly as in your affiliate portal: columns you hide and details you mask stay hidden.
+- FirstPromoter can't change anything for them, and doesn't answer them in channels.
+- Their questions count toward your AI assistant's usage.
+- Slack doesn't let workspace guests use agent apps, and FirstPromoter doesn't answer in channels shared with other companies, so affiliates must be full members of your workspace.
 
 ## Notifications
 
@@ -75,9 +84,8 @@ FirstPromoter can post program events to a channel, like a [webhook](/webhooks-v
 
 - Each message says what happened, to which promoter, for how much, what changed and who did it, and links to the promoter in FirstPromoter.
 - If the channel is archived or deleted, or the app is removed from a private channel, the notification stops and **Manage** says why. Fix it, then turn it back on.
-- Workspaces connected before notifications need **Add to Slack** once more (shown in **Manage**) so FirstPromoter can list and post in channels. Nothing else changes.
 
-**Disconnect** stops it at once and deletes the workspace's connection, links, channel approvals and its Slack conversations. The app then can't do anything in Slack; to remove it from the workspace's app list too, a Slack admin removes **FirstPromoter** under **Apps** in Slack. Removing the app in Slack first disconnects it the same way.
+**Disconnect** stops it at once and deletes the workspace's connection, links, notifications and its Slack conversations. The app then can't do anything in Slack; to remove it from the workspace's app list too, a Slack admin removes **FirstPromoter** under **Apps** in Slack. Removing the app in Slack first disconnects it the same way.
 
 ## AI and your data
 
@@ -94,4 +102,4 @@ FirstPromoter can post program events to a channel, like a [webhook](/webhooks-v
 | "This link isn't yours" | Each person uses their own button: ask the app yourself. |
 | "This link is for another FirstPromoter account" | Switch to the company the workspace is connected to, then open the link again. |
 | "The AI assistant is not available for your account" | Your role can't use the AI assistant, or it's turned off for the company. |
-| No answer in a channel | Mention `@FirstPromoter` (it hears only mentions in channels) and allow the channel if asked. |
+| No answer in a channel | Invite `@FirstPromoter` to the channel and mention it (it hears only mentions in channels). It doesn't answer in channels shared with other companies. |
