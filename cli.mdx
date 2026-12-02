@@ -1,0 +1,243 @@
+---
+title: "FirstPromoter CLI"
+sidebarTitle: "CLI"
+description: "Manage promoters, referrals, commissions, payouts and campaigns from your terminal, scripts, CI or any AI agent that can run shell commands."
+---
+
+The FirstPromoter CLI (`@firstpromoter/cli`) puts the [API v2](/api-reference-v2/api-admin/introduction) in your terminal. Use it to review and approve promoters, check commissions and payouts, pull reports, or track sales from a script. Every command can print JSON, so AI agents such as Claude Code and Codex can use it as a tool.
+
+```bash
+npm install -g @firstpromoter/cli
+firstpromoter login
+firstpromoter promoters list --state pending
+```
+
+<Tip>
+  Prefer to chat with your program in Claude or ChatGPT? Connect the [MCP server](/mcp/overview) instead. The CLI is for terminals, scripts and agents that run shell commands.
+</Tip>
+
+## Install
+
+Requires Node.js 18 or later.
+
+<CodeGroup>
+
+```bash npm
+npm install -g @firstpromoter/cli
+```
+
+```bash npx (no install)
+npx @firstpromoter/cli promoters list
+```
+
+</CodeGroup>
+
+The package installs two equivalent commands: `firstpromoter` and the shorter `fpr`.
+
+## Authenticate
+
+The CLI uses your API key and account ID. Find both in your dashboard under **Settings** → **Integrations** → **Manage API Keys** (see [Authentication](/api-reference-v2/api-admin/authentication)).
+
+<Steps>
+  <Step title="Log in">
+    ```bash
+    firstpromoter login
+    ```
+    The CLI asks for your account ID and API key, checks them against the API, and saves them to `~/.config/firstpromoter/config.json` with `600` permissions.
+  </Step>
+  <Step title="Check which account you're using">
+    ```bash
+    firstpromoter whoami
+    ```
+    Shows the account ID, a masked key, where the credentials came from, and whether they still work.
+  </Step>
+</Steps>
+
+For CI and agents, set environment variables instead of logging in:
+
+```bash
+export FIRSTPROMOTER_API_KEY=your_api_key
+export FIRSTPROMOTER_ACCOUNT_ID=your_account_id
+```
+
+You can also pass `--api-key` and `--account-id` on any command. Flags win over environment variables, which win over the saved config. `firstpromoter logout` removes the saved credentials.
+
+<Note>
+  The key's [access level](/api-reference-v2/api-admin/authentication#access-levels) applies to everything the CLI does. Use a **Read-only** key for reporting scripts and for agents that should never change data.
+</Note>
+
+## Commands
+
+```
+firstpromoter <resource> <action> [arguments] [options]
+```
+
+| Resource | Actions |
+|---|---|
+| `promoters` (alias `affiliates`) | `list`, `get`, `create`, `update`, `accept`, `reject`, `block`, `archive`, `restore`, `move-to-campaign`, `add-to-campaign`, `assign-parent`, `links`, `overview-report`, `traffic-report`, `urls-report` |
+| `referrals` | `list`, `get`, `create`, `update`, `delete`, `approve`, `disable`, `enable`, `move-to-promoter` |
+| `commissions` | `list`, `create`, `update`, `approve`, `deny`, `mark-fulfilled`, `mark-unfulfilled`, `generate-payouts`, `delete` |
+| `payouts` | `list`, `stats`, `due`, `by-promoter`, `mark-paid`, `mark-unpaid`, `delete` |
+| `campaigns` | `list`, `get`, `create`, `update`, `delete` |
+| `promoter-campaigns` | `list`, `search`, `update`, `links` |
+| `promo-codes` (alias `coupons`) | `list`, `get`, `create`, `update`, `archive` |
+| `rewards` | `list`, `create`, `update`, `hide` |
+| `products` | `list`, `get`, `create`, `update`, `delete` |
+| `assets` (alias `creatives`) | `list`, `get`, `create`, `update`, `delete` |
+| `emails` | `list`, `get`, `create`, `update`, `copy`, `send-test`, `send`, `delete` |
+| `webhooks` | `list`, `get`, `event-types`, `create`, `update`, `delete`, `test`, `deliveries`, `retry` |
+| `reports` | `overview`, `campaigns`, `promoters`, `traffic-sources`, `urls` |
+| `dashboard` | `stats`, `trending`, `payouts` |
+| `track` | `signup`, `sale`, `refund`, `cancellation` |
+| `batches` | `list`, `get` |
+| `api` | Call any API v2 endpoint (see [Any endpoint](#any-endpoint)) |
+
+Run `firstpromoter <resource> <action> --help` for each command's options.
+
+### Examples
+
+<AccordionGroup>
+  <Accordion title="Review and accept pending promoters">
+    ```bash
+    firstpromoter promoters list --state pending
+    firstpromoter promoters accept 4821 4822 --campaign-id 12
+    ```
+  </Accordion>
+  <Accordion title="Look up a promoter or referral by email">
+    ```bash
+    firstpromoter promoters get jane@example.com --find-by email
+    firstpromoter referrals get customer@example.com --find-by email
+    ```
+    Promoters can be found by `email`, `cust_id`, `auth_token`, `ref_token` or `promo_code`; referrals by `email`, `uid` or `username`.
+  </Accordion>
+  <Accordion title="Approve pending commissions">
+    ```bash
+    firstpromoter commissions list --status pending --sort amount:desc --all
+    firstpromoter commissions approve 901 902 903
+    ```
+  </Accordion>
+  <Accordion title="Pull a monthly report">
+    ```bash
+    firstpromoter reports overview --start-date 2026-11-01 --end-date 2026-11-30 --group-by week
+    firstpromoter reports promoters --start-date 2026-11-01 --end-date 2026-11-30 --json > november.json
+    ```
+  </Accordion>
+  <Accordion title="Track a sale or refund from a script">
+    ```bash
+    firstpromoter track sale --event-id inv_9001 --amount 4900 --email customer@example.com
+    firstpromoter track refund --event-id ref_77 --amount 4900 --sale-event-id inv_9001 --email customer@example.com
+    ```
+    Amounts are in cents. See [Tracking API](/integrations/tracking/custom/api) for how sales are attributed.
+  </Accordion>
+  <Accordion title="Set up a webhook">
+    ```bash
+    firstpromoter webhooks event-types
+    firstpromoter webhooks create --url https://example.com/hooks/fp --events referral.created,commission.created
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Options
+
+### Global options
+
+<ParamField path="--json" type="flag">
+  Print the API response as JSON, unchanged. Errors are printed to stderr as JSON too.
+</ParamField>
+<ParamField path="--api-key" type="string">
+  API key for this command. Overrides `FIRSTPROMOTER_API_KEY` and the saved config.
+</ParamField>
+<ParamField path="--account-id" type="string">
+  Account ID for this command. Overrides `FIRSTPROMOTER_ACCOUNT_ID` and the saved config.
+</ParamField>
+<ParamField path="--base-url" type="string" default="https://api.firstpromoter.com/api/v2">
+  API base URL.
+</ParamField>
+<ParamField path="--no-color" type="flag">
+  Disable colored output.
+</ParamField>
+
+### List options
+
+Every `list` command also accepts:
+
+<ParamField path="--search" type="string">
+  Free-text search.
+</ParamField>
+<ParamField path="--filter" type="key=value">
+  Any filter the endpoint supports. Repeatable. Nest with dots, for example `--filter created_at.from=2026-01-01` or `--filter revenue_amount.from=10000`.
+</ParamField>
+<ParamField path="--sort" type="field:asc|desc">
+  Sort order. Repeatable. `-field` is short for `field:desc`.
+</ParamField>
+<ParamField path="--page" type="number">
+  Page number.
+</ParamField>
+<ParamField path="--per-page" type="number">
+  Results per page.
+</ParamField>
+<ParamField path="--all" type="flag">
+  Fetch every page and return a single list.
+</ParamField>
+
+### Request bodies
+
+Commands that create or update records have flags for the common fields. For anything else, pass the request body as JSON with `--data-json`, inline or from a file with `@`. Flags override fields in the JSON, and invalid JSON is rejected before anything is sent.
+
+```bash
+firstpromoter rewards create --data-json @reward.json
+firstpromoter promoters update 4821 --data-json '{"profile": {"website": "https://jane.dev"}}'
+```
+
+### Confirming destructive actions
+
+Commands that block, reject, archive, deny or delete records, mark payouts paid or unpaid, or send an email ask for confirmation in an interactive terminal. In scripts and agents, add `--yes` (`-y`). Without it they exit with an error and change nothing.
+
+## Any endpoint
+
+`firstpromoter api` calls any API v2 endpoint and prints the JSON response. Use it for endpoints that don't have a dedicated command yet.
+
+```bash
+firstpromoter api GET /company/contracts
+firstpromoter api GET /company/payouts -q filters.status=pending -q per_page=100
+firstpromoter api POST /company/contracts -d @contract.json
+```
+
+`-q` adds a query parameter (repeatable, nested with dots) and `-d` sets the JSON body.
+
+## Use with AI agents
+
+Give an agent the CLI and an API key, and it can run your program from a terminal:
+
+```bash
+export FIRSTPROMOTER_API_KEY=your_read_only_key
+export FIRSTPROMOTER_ACCOUNT_ID=your_account_id
+
+firstpromoter promoters list --state pending --json
+firstpromoter commissions list --promoter-id 4821 --json
+```
+
+- Output with `--json` is the API's response, unchanged, so it matches the [API reference](/api-reference-v2/api-admin/introduction).
+- Errors go to stderr as `{"error", "status", "body"}`.
+- Exit codes: `0` success, `1` usage or input error, `2` API error, `3` authentication or permission error.
+- Destructive commands refuse to run without `--yes`.
+- Rate-limit responses (`429`, 400 requests per minute per account) are retried automatically.
+
+<Tip>
+  Pair the CLI with the [FirstPromoter agent skills](/ai/agent-skills) for ready-made workflows like fraud review and payout questions.
+</Tip>
+
+## Configuration
+
+```bash
+firstpromoter config get account-id
+firstpromoter config set base-url https://api.firstpromoter.com/api/v2
+firstpromoter config path
+```
+
+| Environment variable | Description |
+|---|---|
+| `FIRSTPROMOTER_API_KEY` | API key |
+| `FIRSTPROMOTER_ACCOUNT_ID` | Account ID |
+| `FIRSTPROMOTER_BASE_URL` | API base URL |
+| `FIRSTPROMOTER_CONFIG` | Path to the config file (default `~/.config/firstpromoter/config.json`) |

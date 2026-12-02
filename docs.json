@@ -285,6 +285,7 @@
                     "group": "AI & Agents",
                     "pages": [
                       "mcp/overview",
+                      "cli",
                       "ai/agent-skills",
                       "mcp/tools",
                       "mcp/affiliate"
