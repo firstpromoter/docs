@@ -45,6 +45,15 @@
                     "type": "string",
                     "description": "Default referral id of the promoter. Use this only when you want to assign the lead to a specific promoter. Required if tid is not provided."
                   },
+                  "url": {
+                    "type": "string",
+                    "description": "Landing page URL the customer arrived on, including its query string. Send it when you track by `ref_id` instead of `tid`: if the promoter's campaign blocks ad traffic and the URL carries a paid ad click ID (such as `gclid`, `gad_source`, `gbraid`, `wbraid`, `msclkid` or `ttclid`, or `utm_source=adwords` / `utm_medium=cpc`), the event is rejected with 404. Without it, ad traffic can't be detected on this call.",
+                    "example": "https://example.com/?fpr=jane&gclid=abc123"
+                  },
+                  "referrer": {
+                    "type": "string",
+                    "description": "Referrer of the landing page visit. If the promoter's campaign blocks ad traffic, a Bing, Yahoo or DuckDuckGo referrer counts as a paid search result and the event is rejected with 404."
+                  },
                   "ip": {
                     "type": "string",
                     "description": "IP of the visitor who generated the sign up. It's used for fraud analysis."
@@ -271,6 +280,15 @@
                   "ref_id": {
                     "type": "string",
                     "description": "Referral ID of the promoter."
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "Landing page URL the customer arrived on, including its query string. Send it when you track by `ref_id` instead of `tid`: if the promoter's campaign blocks ad traffic and the URL carries a paid ad click ID (such as `gclid`, `gad_source`, `gbraid`, `wbraid`, `msclkid` or `ttclid`, or `utm_source=adwords` / `utm_medium=cpc`), the event is rejected with 404. Without it, ad traffic can't be detected on this call.",
+                    "example": "https://example.com/?fpr=jane&gclid=abc123"
+                  },
+                  "referrer": {
+                    "type": "string",
+                    "description": "Referrer of the landing page visit. If the promoter's campaign blocks ad traffic, a Bing, Yahoo or DuckDuckGo referrer counts as a paid search result and the event is rejected with 404."
                   },
                   "skip_email_notification": {
                     "type": "boolean",

@@ -72,3 +72,7 @@ curl --request POST \
 <Tip>
 If there is no `_fprom_tid` cookie, the visitor didn't arrive through a tracked referral link (or their browser blocked the cookie), so don't send an empty `tid`. If you still know the referral ID, you can send it as `ref_id` instead, but sub IDs, postback visit data and ad tracking won't be available for that referral.
 </Tip>
+
+<Warning>
+If you track by `ref_id` and a campaign blocks ad traffic, also send the landing page `url` (with its full query string) and `referrer` to `track/signup` and `track/sale`. FirstPromoter checks them for paid ad click IDs such as `gclid` and `gad_source` and rejects the event when it finds one. A `ref_id` you read from the landing URL yourself skips the click check, so without `url` the ad traffic is credited to the affiliate.
+</Warning>
