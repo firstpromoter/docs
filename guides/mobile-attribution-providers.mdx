@@ -665,44 +665,62 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
       Send one test event and log the raw request before you map fields: payload layouts depend on the provider's settings and SDK version.
     </Note>
 
-    A minimal backend handler for an AppsFlyer Push API POST:
+    A minimal backend handler for an AppsFlyer Push API POST. It answers 200 only when the sale was recorded or the user isn't a referral, and a 5xx error otherwise:
 
     ```javascript Node.js (Express)
     app.post('/webhooks/appsflyer', express.json(), async (req, res) => {
-      // Header name and value are the ones you set as the Push API authentication token
-      if (req.get('X-Push-Token') !== process.env.APPSFLYER_PUSH_TOKEN) return res.sendStatus(401);
+      // Header name and value are the ones you set as the Push API authentication token.
+      // Fail closed: reject everything if the token isn't configured.
+      const expectedToken = process.env.APPSFLYER_PUSH_TOKEN;
+      if (!expectedToken || req.get('X-Push-Token') !== expectedToken) return res.sendStatus(401);
 
       const e = req.body;
       if (!['af_purchase', 'af_subscribe'].includes(e.event_name) || !e.customer_user_id) {
         return res.sendStatus(200); // not a purchase, or user not identified
       }
-      const values = typeof e.event_value === 'string' ? JSON.parse(e.event_value) : e.event_value || {};
+
+      let values = e.event_value || {};
+      if (typeof values === 'string') {
+        try {
+          values = JSON.parse(values);
+        } catch {
+          return res.sendStatus(400);
+        }
+      }
       if (!values.af_order_id) return res.sendStatus(200); // no transaction ID: can't deduplicate, skip
+
+      // Revenue and currency are top-level Push API fields; fall back to the event's own values
+      const currency = String(e.event_revenue_currency || values.af_currency || '').toUpperCase();
+      const revenue = Number(e.event_revenue ?? values.af_revenue);
+      if (!currency || !Number.isFinite(revenue)) return res.sendStatus(400);
 
       // FirstPromoter wants cents, except for zero-decimal currencies, which are sent as whole values
       const ZERO_DECIMAL = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
-      const currency = String(e.event_revenue_currency || '').toUpperCase();
-      const revenue = Number(e.event_revenue);
       const amount = ZERO_DECIMAL.includes(currency) ? Math.round(revenue) : Math.round(revenue * 100);
 
-      const response = await fetch('https://api.firstpromoter.com/api/v2/track/sale', {
-        method: 'POST',
-        headers: {
-          'Account-ID': process.env.FP_ACCOUNT_ID,
-          Authorization: `Bearer ${process.env.FP_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          uid: e.customer_user_id,
-          event_id: values.af_order_id,
-          amount,
-          currency,
-        }),
-      });
-      // FirstPromoter returns 404 when the user isn't a referral; that's expected.
-      if (!response.ok && response.status !== 404) console.error('FirstPromoter error', response.status);
+      let response;
+      try {
+        response = await fetch('https://api.firstpromoter.com/api/v2/track/sale', {
+          method: 'POST',
+          headers: {
+            'Account-ID': process.env.FP_ACCOUNT_ID,
+            Authorization: `Bearer ${process.env.FP_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ uid: e.customer_user_id, event_id: values.af_order_id, amount, currency }),
+        });
+      } catch (err) {
+        console.error('FirstPromoter unreachable', err);
+        return res.sendStatus(502);
+      }
 
-      res.sendStatus(200); // AppsFlyer expects a 200 within 4 seconds
+      // 404 means the user isn't a referral: expected, acknowledge it.
+      if (response.ok || response.status === 404) return res.sendStatus(200);
+
+      // Any other error: log it so you can resend the sale, and report the failure.
+      // Resending is safe because FirstPromoter deduplicates on event_id.
+      console.error('FirstPromoter error', response.status, await response.text());
+      return res.sendStatus(502);
     });
     ```
   </Tab>
@@ -746,7 +764,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 | The link opens the browser or store although the app is installed | Universal Links / App Links aren't verified: check Associated Domains, the intent filter, the bundle ID / Team ID / SHA-256 fingerprints in the provider dashboard, or the link was pasted into the address bar. |
 | The deep link callback never returns the referral ID | The listener was registered after the SDK started, or you read the wrong key: `fpr_ref_id` for Branch, `deep_link_sub1` for AppsFlyer, `fpr` inside the deep link for Adjust. |
 | It works when installed but not after a fresh install | The device wasn't reset between tests, too much time passed between click and open, or iOS couldn't match the install. Re-test with a registered test device. |
-| `/track/signup` succeeds but the referral isn't under the affiliate | `ref_id` doesn't match the promoter's referral ID exactly, or the signup was already tracked without a `ref_id`. |
+| `/track/signup` returns 404 | No promoter has this referral ID: check that `ref_id` matches the affiliate's referral ID exactly (no extra spaces or URL encoding), and that the affiliate isn't blocked from tracking. |
 | `/track/sale` returns 404 | No referred lead matches the `uid` or `email`: the user wasn't referred, the signup used a different identifier, or the promoter is banned. |
 | Sales are counted twice | `event_id` changes between retries. Use the store transaction ID. |
 | Sale amounts are 100 times too small or too large | `amount` must be in cents, except for zero-decimal currencies. |
