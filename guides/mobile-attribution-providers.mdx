@@ -1,17 +1,121 @@
 ---
-title: "Mobile Attribution Providers (Branch.io, AppsFlyer, Adjust)"
-description: "Use Branch.io, AppsFlyer or Adjust to keep the affiliate's referral ID through an App Store or Play Store install, then report signups, purchases and subscriptions to FirstPromoter."
+title: "Track Referrals From New App Installs (Branch, AppsFlyer, Adjust)"
+description: "A plain-language guide to crediting affiliates when the people they refer install your mobile app for the first time, using an attribution provider such as Branch, AppsFlyer or Adjust."
 ---
 
-[Deep Linking for Mobile Apps](/guides/mobile-deep-linking) covers referrals when the user **already has your app installed**. This guide covers the harder case: **the user doesn't have your app yet.**
+This guide is the second half of mobile tracking. [Track Referrals in Your Mobile App](/guides/mobile-deep-linking) covers people who **already have your app**. This guide covers the more common case: **people who install your app for the first time** after tapping an affiliate's link.
 
-When someone taps an affiliate link without your app installed, iOS and Android send them to the App Store or Play Store. The store doesn't pass the link's query parameters through the install, so when the app opens for the first time the referral ID (`fpr=joe13`) is gone. Restoring it after the install is called **deferred deep linking**. FirstPromoter doesn't do this itself. Instead, a deep linking provider such as **Branch.io**, **AppsFlyer** or **Adjust** recovers the referral ID on first open, and you report it to FirstPromoter's [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups) exactly as in the direct deep linking flow.
+Like the first guide, it has two parts:
+
+- **Part 1 is for everyone.** It explains the problem, helps you choose a provider, and shows you how to test. No coding needed.
+- **Part 2 is for your developer.** It has the setup steps and code.
+
+<Tip>
+  Read [Track Referrals in Your Mobile App](/guides/mobile-deep-linking) first. This guide builds on it.
+</Tip>
+
+---
+
+# Part 1: The plain-language overview
+
+## The problem this solves
+
+When someone taps an affiliate's link and doesn't have your app, their phone sends them to the App Store or Google Play. They install the app and open it, but by then the affiliate's code from the link is gone. Apple and Google don't pass it along. Without help, that new customer can't be credited to the affiliate who sent them.
+
+An **attribution provider** fills that gap. It's a service that sits between the link and the App Store. It remembers which link the person tapped, and when they open your app for the first time, it hands the affiliate's code back to your app. This is called *deferred deep linking*.
+
+## How it works, step by step
+
+1. You give each affiliate a link made by the provider (for example a Branch or AppsFlyer link) that carries their FirstPromoter code.
+2. Someone taps the link. The provider notes the tap and sends them to the App Store or Google Play.
+3. They install and open your app. The provider recognises them and gives your app the affiliate's code.
+4. From here it's the same as the first guide: your app saves the code, and your server tells FirstPromoter when the person signs up or pays.
+
+If the person already has the app, the same provider link simply opens it, so **one link works for both new and existing users**.
+
+## Do you need this?
+
+| Your situation | Recommendation |
+|---|---|
+| Most referred users are **new** to your app | Yes, use a provider |
+| Referred users almost always **already have** the app | Probably not. [The first guide](/guides/mobile-deep-linking) is enough |
+| Your app is **Android only** | You may not need a provider. Google's free Install Referrer works for Android (see the [first guide](/guides/mobile-deep-linking#limitations-of-direct-deep-linking)) |
+| You **already use** Branch, AppsFlyer or Adjust for advertising | Yes, and reuse the one you have |
+
+## Choosing a provider
+
+FirstPromoter works with any of these. None of them has a built-in FirstPromoter connection, so in every case your developer passes the affiliate's code through the provider and then sends it to FirstPromoter, as described in Part 2.
+
+| Provider | Good fit when |
+|---|---|
+| **Branch** | You want deep linking first and foremost. Commonly used for referral programs |
+| **AppsFlyer** | Your marketing team already uses it to measure ads |
+| **Adjust** | Your marketing team already uses it to measure ads |
+
+<Note>
+  These providers charge for their service beyond their free tiers. Check each provider's current pricing and plan limits before you commit.
+</Note>
+
+## Who does what
+
+<Steps>
+  <Step title="You: pick a provider">
+    If your team already uses one, use that. Otherwise, Branch is the simplest starting point for affiliate links.
+  </Step>
+  <Step title="Your developer: set up the basics from the first guide">
+    Saving the affiliate's code in the app and sending signups and sales to FirstPromoter work the same way here. See [Track Referrals in Your Mobile App](/guides/mobile-deep-linking).
+  </Step>
+  <Step title="Your developer: add the provider to the app">
+    They install the provider's toolkit (SDK) in your app and read the affiliate's code from it when the app opens.
+  </Step>
+  <Step title="You or your developer: create a provider link for each affiliate">
+    Each affiliate gets a provider link that carries their FirstPromoter code. This can be done by hand for a few affiliates, or automatically by your server.
+  </Step>
+  <Step title="You: share the new links with affiliates">
+    Tell affiliates to use their provider link when promoting the app. They can keep using their normal FirstPromoter link for your website.
+  </Step>
+  <Step title="You: test it">
+    Follow the steps below.
+  </Step>
+</Steps>
+
+## How to check it's working
+
+You need a phone that **doesn't** have your app installed. Delete it first if necessary.
+
+1. Copy a test affiliate's provider link (Branch, AppsFlyer or Adjust).
+2. Send it to the phone and tap it. You should land on your app's App Store or Google Play page.
+3. Install the app and open it within a few minutes.
+4. Sign up with a new email address.
+5. In FirstPromoter, open **Referrals**. The signup should appear within a minute or two, credited to your test affiliate.
+
+<Warning>
+  Wait too long between tapping the link and opening the app, and the provider may not be able to match you. Some providers only match within a short time window, so open the app soon after installing when you test.
+</Warning>
+
+## Common problems
+
+<AccordionGroup>
+  <Accordion title="The new install isn't credited to the affiliate">
+    Check that the provider link actually includes the affiliate's FirstPromoter code, and ask your developer to confirm the app receives it on first open. Then check the signup call to FirstPromoter as described in the [first guide](/guides/mobile-deep-linking#common-problems).
+  </Accordion>
+  <Accordion title="It works on Android but not iPhone (or the other way round)">
+    Each platform is set up separately in the provider's dashboard and in the app. Ask your developer to check the provider's setup for the platform that's failing.
+  </Accordion>
+  <Accordion title="Some installs are credited and others aren't">
+    Matching new installs is never 100% reliable. Privacy settings, ad blockers and long gaps between tapping and opening can all prevent a match. A small number of unmatched installs is normal.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+# Part 2: Developer guide
+
+The pattern is the same for every provider: put the FirstPromoter referral ID into the provider link as custom data, read it back from the provider's SDK when the app opens, then report it from your backend with the Tracking API. The sections below set up Branch, AppsFlyer and Adjust in turn, followed by the signup and purchase calls, which are the same for all three.
 
 <Note>
   FirstPromoter doesn't receive data from Branch, AppsFlyer or Adjust directly. Your app reads the referral ID from the provider's SDK and sends it to **your backend**, and your backend calls FirstPromoter. Other providers work the same way: a link that carries custom data, an SDK callback that returns it on first open, and the same two Tracking API calls.
 </Note>
-
----
 
 ## How it works end to end
 
@@ -243,6 +347,10 @@ Put the referral ID in `deep_link_sub1` and use `af_web_dp` to send desktop clic
 ```text
 https://yourapp.onelink.me/AbCd?pid=firstpromoter&c=affiliates&deep_link_value=referral&deep_link_sub1=joe13&af_web_dp=https%3A%2F%2Fyourapp.com%2F%3Ffpr%3Djoe13
 ```
+
+<Note>
+  For new installs, UDL only returns `deep_link_value` and `deep_link_sub1` to `deep_link_sub10`. Other parameters such as `af_sub1` come back empty, so don't store the referral ID there. This guide keeps `deep_link_value` for in-app routing (`referral`) and puts the referral ID in `deep_link_sub1`.
+</Note>
 
 <Warning>
   OneLink parameter values can't contain `; * ! @ # ? $ ^ : & ~ = + ' > < / { } % ( )` and the whole URL must stay under 2,000 characters. FirstPromoter referral IDs made of letters, numbers, `-` and `_` are safe; check custom referral IDs before you build links with them.
@@ -771,21 +879,11 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 
 ---
 
-## Do you need this at all?
-
-An attribution provider is real integration work and, beyond free tiers, an ongoing cost.
-
-- If most referred users **already have your app**, direct [deep linking](/guides/mobile-deep-linking) may be enough.
-- If many referred signups are **new installs**, you need deferred deep linking. On Android only, the Google Play Install Referrer API from the [deep linking guide](/guides/mobile-deep-linking#limitations-of-direct-deep-linking) is a free alternative; for iOS you need a provider.
-- If you already use Branch, AppsFlyer or Adjust for ad attribution, reuse it rather than adding a second SDK.
-
----
-
 ## Need help?
 
-- [Deep Linking for Mobile Apps](/guides/mobile-deep-linking): the installed-app flow and the Tracking API calls
+- [Track Referrals in Your Mobile App](/guides/mobile-deep-linking): the existing-install setup and the full Tracking API calls
 - [Tracking API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups)
 - Branch documentation: [Deep linking](https://help.branch.io/developers-hub/docs/creating-a-deep-link), [Webhooks](https://help.branch.io/developers-hub/docs/webhooks), [Testing](https://help.branch.io/developers-hub/docs/testing-your-branch-integration)
-- AppsFlyer documentation: [Unified Deep Linking for iOS](https://dev.appsflyer.com/hc/docs/dl_ios_unified_deep_linking) and [Android](https://dev.appsflyer.com/hc/docs/dl_android_unified_deep_linking), [OneLink parameters](https://support.appsflyer.com/hc/en-us/articles/207447163-About-link-structure-and-parameters), [Push API](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data)
+- AppsFlyer documentation: Unified Deep Linking for [iOS](https://dev.appsflyer.com/hc/docs/dl_ios_unified_deep_linking), [Android](https://dev.appsflyer.com/hc/docs/dl_android_unified_deep_linking) and [React Native](https://dev.appsflyer.com/hc/docs/rn_unifieddeeplink), [OneLink parameters](https://support.appsflyer.com/hc/en-us/articles/207447163-About-link-structure-and-parameters), [Push API](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data)
 - Adjust documentation: [Deferred deep linking](https://dev.adjust.com/en/sdk/android/features/deep-links/deferred), [Link parameters](https://help.adjust.com/en/article/link-parameters), [Server callbacks](https://help.adjust.com/en/article/server-callbacks)
-- [Support](mailto:support@firstpromoter.com): contact the team if you're still stuck
+- [Support](mailto:support@firstpromoter.com): contact the team if you're stuck
