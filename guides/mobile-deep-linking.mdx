@@ -1,48 +1,159 @@
 ---
-title: "Deep Linking for Mobile Apps (Flutter, iOS, Android, React Native)"
-description: "Track affiliate referrals inside native mobile apps by capturing the referral ID from a deep link and reporting it to FirstPromoter's Tracking API."
+title: "Track Referrals in Your Mobile App (Flutter, iOS, Android, React Native)"
+description: "A plain-language guide to tracking affiliate referrals inside a native mobile app: what to decide, what to hand your developer, and how to test it."
 ---
 
-FirstPromoter's standard integration (`fpr.js` + cookies) is built for browsers. A native mobile app has no cookies and no `document`, so referral tracking has to be done a different way: **capture the referral ID from the incoming link, then report it to FirstPromoter yourself via the Tracking API.**
+If your product is a mobile app, FirstPromoter can still credit your affiliates for the customers they send you. It just works a little differently from a website, and it needs a small amount of help from whoever builds your app.
+
+This guide is written in two parts:
+
+- **Part 1 is for everyone.** It explains how mobile tracking works, what you need to decide, and how to check that it's working. No coding knowledge needed.
+- **Part 2 is for your developer.** It has the exact code and API calls. You can send them straight to that section.
+
+---
+
+# Part 1: The plain-language overview
+
+## Why mobile apps need a different setup
+
+On a website, FirstPromoter remembers who referred a visitor by leaving a small note in their browser (a *cookie*). When that visitor signs up later, FirstPromoter reads the note and credits the right affiliate.
+
+Mobile apps don't have browser cookies, so that note never gets written. Instead, your app has to do two things itself:
+
+1. **Remember the referral.** When someone opens your app through an affiliate's link, the app reads the affiliate's code from the link and saves it.
+2. **Tell FirstPromoter.** When that person signs up or pays, your system sends the saved code to FirstPromoter, which credits the affiliate.
+
+Think of it as the app writing down "Joe sent this person" when they arrive, and passing that note to FirstPromoter at checkout.
+
+## Which setup do you need?
+
+The setup depends on one question: **do the people your affiliates refer already have your app installed?**
+
+| Situation | What happens when they tap the link | What you need |
+|---|---|---|
+| **They already have the app** | The app opens directly and can read the affiliate's code | This guide (Part 2) |
+| **They don't have the app yet** | They go to the App Store or Google Play first, and the affiliate's code is lost on the way | This guide **plus** a [mobile attribution provider](/guides/mobile-attribution-providers) such as Branch or AppsFlyer |
 
 <Note>
-  This guide covers the case where the user **already has your app installed** — tapping the affiliate's link opens the app directly and the referral data survives the trip. If the user does **not** have the app installed yet, the link has to go through the App Store / Play Store first, and standard deep links **lose the referral data** in that round-trip. That "deferred deep linking" problem is covered separately in [Mobile Attribution Providers](/guides/mobile-attribution-providers) — read this guide first, since the concepts (extracting the ref ID, calling the Tracking API) are the same either way.
+  Most affiliate programs bring in **new** users, so most mobile apps need the second setup. The App Store and Google Play don't pass link details through to a newly installed app. This is a limit of iOS and Android, not of FirstPromoter, and every affiliate tool runs into it.
 </Note>
 
+If you're unsure, start with this guide. Everything here is also needed for the second setup, so none of the work is wasted.
+
+## Who does what
+
+<Steps>
+  <Step title="You: decide which setup you need">
+    Use the table above. If most referred users will be installing your app for the first time, also read [Mobile Attribution Providers](/guides/mobile-attribution-providers).
+  </Step>
+  <Step title="You: collect your FirstPromoter details">
+    In your FirstPromoter dashboard, go to **Settings → Integrations → Manage API keys**. Copy your **Account ID**, and create an **API key** if you don't have one. Share these with your developer through a secure channel such as a password manager, never in a public chat or email thread.
+  </Step>
+  <Step title="Your developer: make affiliate links open the app">
+    They set up your website address so that tapping an affiliate link opens the app instead of a web page, when the app is installed.
+  </Step>
+  <Step title="Your developer: save the affiliate's code when the app opens">
+    The app reads the affiliate's code from the link and stores it on the phone.
+  </Step>
+  <Step title="Your developer: send signups and payments to FirstPromoter">
+    When the person signs up or pays, your **server** (not the app) sends the saved code to FirstPromoter.
+  </Step>
+  <Step title="You: test it">
+    Follow [How to check it's working](#how-to-check-its-working) below.
+  </Step>
+</Steps>
+
+## What to send your developer
+
+Copy this checklist into your ticket or message:
+
+<Accordion title="Developer checklist (copy and paste)">
+  - Make our affiliate links (for example `https://yourapp.com/?fpr=joe13`) open the app when it's installed, using Universal Links on iOS and App Links on Android.
+  - When the app opens from a link, read the `fpr` value and save it on the device.
+  - Send the saved value to our backend when the user signs up.
+  - From our backend, call FirstPromoter's Tracking API: `/track/signup` at signup with the saved value as `ref_id`, and `/track/sale` for each payment.
+  - Keep the FirstPromoter API key on the server only. Never put it inside the app.
+  - Full instructions: Part 2 of this page.
+</Accordion>
+
+## How to check it's working
+
+Once your developer says it's ready, test it yourself on a real phone:
+
+1. Create a test affiliate in FirstPromoter (or use your own affiliate account) and copy their referral link.
+2. On a phone that has your app installed, send yourself that link (by text message or email, for example) and tap it. **Your app should open**, not a web browser.
+3. Sign up in the app with a new email address you haven't used before.
+4. In FirstPromoter, open **Referrals**. Within a minute or two you should see the new signup, credited to your test affiliate.
+5. If you can make a test purchase, do so and check that a sale and a commission appear.
+
+If the link opens a web browser instead of the app, or the referral doesn't appear, see [Common problems](#common-problems).
+
+## Common problems
+
+<AccordionGroup>
+  <Accordion title="Tapping the link opens a web browser, not the app">
+    The link-to-app setup (Universal Links or App Links) isn't working yet. This is the most common issue and it's a developer fix: usually one of the two small setup files on your website is missing or set up incorrectly. Note that links tapped *inside* some apps (Instagram, Facebook, some email apps) may open their own built-in browser regardless. That's a limit of those apps.
+  </Accordion>
+  <Accordion title="The signup doesn't show up in Referrals">
+    Check with your developer that the signup call to FirstPromoter includes the saved affiliate code as `ref_id`, and that it's sent from your server with the right Account ID and API key. FirstPromoter only shows signups that came from a referral, so a signup without a code won't appear.
+  </Accordion>
+  <Accordion title="Referrals appear, but sales don't">
+    Sales need a separate call each time a payment succeeds, including renewals. App Store and Google Play purchases usually need your server to confirm the payment first (for example through the store's server notifications), then call FirstPromoter.
+  </Accordion>
+  <Accordion title="Affiliates see fewer clicks than expected">
+    On a website, FirstPromoter counts a click when the referral link loads your site. When the link opens your app directly, your website never loads, so that click may not be counted. Signups and sales are still credited correctly.
+  </Accordion>
+  <Accordion title="People who install the app for the first time aren't credited">
+    That's expected with this setup alone. See [Mobile Attribution Providers](/guides/mobile-attribution-providers) to cover new installs.
+  </Accordion>
+</AccordionGroup>
+
+## Words used in this guide
+
+| Term | What it means |
+|---|---|
+| **Referral link** | The link an affiliate shares, such as `https://yourapp.com/?fpr=joe13` |
+| **Referral ID / ref ID** | The affiliate's code in that link (`joe13` in the example) |
+| **Deep link** | A link that opens a specific app instead of a web page |
+| **Universal Links / App Links** | Apple's and Google's names for deep links that use your normal website address |
+| **Deferred deep linking** | Keeping the link's details through an App Store or Google Play install. Needs an attribution provider |
+| **Tracking API** | The way your server tells FirstPromoter about signups and sales |
+| **Backend / server** | The part of your product that runs on your own computers, not on the user's phone |
+
 ---
+
+# Part 2: Developer guide
+
+This part covers the case where the app is already installed. For new installs, add a provider as described in [Mobile Attribution Providers](/guides/mobile-attribution-providers). The capture and reporting steps below stay the same.
 
 ## How it works
 
 | Step | What happens |
 |---|---|
-| 1. Affiliate shares their link | The same referral link FirstPromoter already generates, e.g. `https://yourapp.com/r?fpr=joe13` |
-| 2. Link opens your app | Configured as a Universal Link (iOS) / App Link (Android) so it opens the app instead of a browser, if installed |
-| 3. App reads the referral ID | Your app extracts `fpr` (or whichever parameter is used) from the incoming URL |
-| 4. App stores it | Persist it locally until the user signs up — this replaces the `_fprom_ref` cookie a website would use |
-| 5. Your backend reports it | On signup/purchase, your backend calls FirstPromoter's [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups) with the referral ID |
+| 1. Affiliate shares their link | The referral link FirstPromoter already generates, such as `https://yourapp.com/?fpr=joe13` |
+| 2. Link opens your app | Configured as a Universal Link (iOS) or App Link (Android) so it opens the app instead of a browser, if installed |
+| 3. App reads the referral ID | Your app extracts `fpr` (or whichever parameter your program uses) from the incoming URL |
+| 4. App stores it | Persist it locally until the user signs up. This replaces the `_fprom_ref` cookie a website would use |
+| 5. Your backend reports it | On signup and purchase, your backend calls FirstPromoter's [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups) with the referral ID |
 
 <Tip>
-  The supported query parameters for a referral link are `fpr`, `via`, `fp_ref`, `deal`, `ref`, `_from`, `_by`, `_go`. Pick one and use it consistently — `fpr` is the default used throughout this guide.
+  FirstPromoter accepts these referral parameters: `fpr`, `fp_ref`, `via`, `deal`, `ref`, `_from`, `_by`, `_get` and `_go`. Check which one your program's links use and read that one. This guide uses `fpr`.
 </Tip>
 
----
+## Step 1: Make your referral link open the app
 
-## Step 1 — Make your referral link open the app
+For the link to open your app directly when it's installed, register your domain as:
 
-For the link to open your app directly (instead of a mobile browser) when the app is already installed, register your domain as:
-
-- **iOS — Universal Links**: host an `apple-app-site-association` file at `https://yourapp.com/.well-known/apple-app-site-association` and enable the **Associated Domains** capability (`applinks:yourapp.com`) in Xcode.
-- **Android — App Links**: host an `assetlinks.json` file at `https://yourapp.com/.well-known/assetlinks.json` and add an `<intent-filter android:autoVerify="true">` in your `AndroidManifest.xml` matching your domain.
+- **iOS (Universal Links):** host an `apple-app-site-association` file at `https://yourapp.com/.well-known/apple-app-site-association` and enable the **Associated Domains** capability (`applinks:yourapp.com`) in Xcode.
+- **Android (App Links):** host an `assetlinks.json` file at `https://yourapp.com/.well-known/assetlinks.json` and add an `<intent-filter android:autoVerify="true">` in your `AndroidManifest.xml` that matches your domain.
 
 <Note>
-  A misconfigured `apple-app-site-association` or `assetlinks.json` is the most common reason deep links silently fall back to the browser instead of opening the app. Verify both files are served over HTTPS with no redirects and a `Content-Type` of `application/json`.
+  A misconfigured `apple-app-site-association` or `assetlinks.json` is the most common reason deep links silently fall back to the browser. Serve both files over HTTPS with no redirects and a `Content-Type` of `application/json`.
 </Note>
 
-If you don't want to set up Universal/App Links yet, a custom URL scheme (`yourapp://ref?fpr=joe13`) works too, but it can't be used as the affiliate-facing link on its own (it won't resolve in a browser or `sms`/social share preview) — pair it with a normal `https://` fallback link that redirects to it, or use one of the frameworks below which handle both.
+A custom URL scheme (`yourapp://ref?fpr=joe13`) also works, but it can't be the affiliate-facing link on its own because it won't open in a browser or show a preview when shared. Pair it with a normal `https://` link that redirects to it, or use an attribution provider, which handles both.
 
----
-
-## Step 2 — Capture the referral ID on app open
+## Step 2: Capture the referral ID on app open
 
 <CodeGroup>
 
@@ -69,7 +180,7 @@ void _handleIncomingLink(Uri? uri) {
 }
 ```
 
-```swift iOS (Universal Links, SceneDelegate/AppDelegate)
+```swift iOS (Universal Links, SceneDelegate)
 func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
     guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
           let url = userActivity.webpageURL,
@@ -109,8 +220,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 function extractRefId(url) {
   if (!url) return null;
-  const { queryParams } = Linking.parse(url); // or new URL(url).searchParams
-  return queryParams?.fpr ?? null;
+  try {
+    return new URL(url).searchParams.get('fpr');
+  } catch {
+    return null;
+  }
 }
 
 // Cold start
@@ -119,7 +233,7 @@ Linking.getInitialURL().then((url) => {
   if (refId) AsyncStorage.setItem('fpr_ref_id', refId);
 });
 
-// While app is running
+// While the app is running
 Linking.addEventListener('url', ({ url }) => {
   const refId = extractRefId(url);
   if (refId) AsyncStorage.setItem('fpr_ref_id', refId);
@@ -129,18 +243,16 @@ Linking.addEventListener('url', ({ url }) => {
 </CodeGroup>
 
 <Tip>
-  If you use React Navigation, wire this into its own [deep linking config](https://reactnavigation.org/docs/deep-linking/) `getStateFromPath`/`subscribe` instead of a second parallel `Linking` listener, to avoid handling the same URL twice.
+  If you use React Navigation, wire this into its [deep linking config](https://reactnavigation.org/docs/deep-linking/) instead of adding a second `Linking` listener, so the same URL isn't handled twice.
 </Tip>
 
----
-
-## Step 3 — Report the referral to FirstPromoter
+## Step 3: Report the referral to FirstPromoter
 
 <Warning>
-  Never embed your FirstPromoter API key in the mobile app. The Tracking API requires a `Bearer` API key that can create signups and sales on your account — anyone who decompiles your app binary would be able to extract it. Send the stored referral ID from the app to **your own backend**, and make the FirstPromoter API call from there.
+  Never put your FirstPromoter API key in the mobile app. The key can create signups and sales on your account, and anyone who unpacks your app could extract it. Send the stored referral ID from the app to **your own backend** and make the FirstPromoter call from there.
 </Warning>
 
-**When the user signs up** (client → your backend → FirstPromoter):
+**When the user signs up** (app → your backend → FirstPromoter):
 
 ```sh
 curl --request POST \
@@ -156,12 +268,12 @@ curl --request POST \
 }'
 ```
 
-- Send either `email` or `uid` (or both) — whichever you have at signup time.
-- `ref_id` is the value you captured from the `fpr` parameter in Step 2.
+- Send `email`, `uid`, or both, whichever you have at signup.
+- `ref_id` is the value you captured from the link in Step 2.
 
-See the full [Leads & Sign-ups API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups) for all parameters.
+See the [Leads & Sign-ups API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups) for every parameter.
 
-**When the user makes a purchase** (in-app purchase confirmed server-side, subscription webhook, etc.):
+**When the user pays** (for example after your server verifies an in-app purchase or receives a subscription renewal notification):
 
 ```sh
 curl --request POST \
@@ -177,32 +289,29 @@ curl --request POST \
 }'
 ```
 
-- `amount` is in **cents** (`4900` = $49.00), except for zero-decimal currencies (e.g. `JPY`), which are sent as whole values.
-- `event_id` must be unique per transaction — it's how FirstPromoter deduplicates retried webhook/receipt calls.
-- If you already reported the signup with a `ref_id`, you don't need to pass it again on the sale call — FirstPromoter matches the sale to the lead by `email`/`uid`.
+- `amount` is in **cents** (`4900` = $49.00), except for zero-decimal currencies such as `JPY`, which are sent as whole values.
+- `event_id` must be unique per transaction. FirstPromoter uses it to ignore duplicate calls when a webhook or receipt check is retried.
+- If you already sent the signup with a `ref_id`, you don't need it again on the sale. FirstPromoter matches the sale to the referral by `email` or `uid`.
+- Call this for every successful payment, including renewals, so recurring commissions are created.
 
-See the full [Sales Tracking API reference](/api-reference-v2/api-admin/tracking-api/sales).
-
----
+See the [Sales Tracking API reference](/api-reference-v2/api-admin/tracking-api/sales).
 
 ## Limitations of direct deep linking
 
-This approach only works when **the app is already installed**. If it isn't:
+This approach only works when the app is already installed. If it isn't:
 
-- Tapping the link opens the App Store / Play Store listing (or a fallback web page) instead of the app.
-- The `fpr` parameter is **not** carried through the install — the app has no way to read it on first open, because the OS doesn't pass launch parameters from an unrelated store install.
+- Tapping the link opens the App Store or Google Play listing (or a fallback web page) instead of the app.
+- The `fpr` parameter isn't carried through the install, so the app can't read it on first open.
 
-This is a limitation of iOS/Android themselves, not FirstPromoter — every affiliate/attribution tool runs into it. There is one native, first-party workaround on Android only:
+On **Android only**, the Google Play Install Referrer API is a first-party workaround: append a referrer to the Play Store URL (`&referrer=fpr%3Djoe13`) and read it on first open with the `com.android.installreferrer` library. There is no iOS equivalent.
 
-- **Google Play Install Referrer API** lets you append a referrer string to the Play Store URL (`&referrer=fpr%3Djoe13`), which Google stores and your app can read via the `com.android.installreferrer` library on first open after install — no third-party SDK required. There is no iOS equivalent.
-
-If you need reliable new-install attribution on **both** iOS and Android, see [Mobile Attribution Providers](/guides/mobile-attribution-providers), which covers using a service like Branch.io to bridge that gap and still report into FirstPromoter using the same API calls from Step 3.
+For new-install tracking on both platforms, see [Mobile Attribution Providers](/guides/mobile-attribution-providers).
 
 ---
 
 ## Need help?
 
-- [Tracking API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups) — full parameter documentation
-- [Mobile Attribution Providers](/guides/mobile-attribution-providers) — solving new-install (deferred) attribution with Branch.io or similar
-- [Tracking without fpr.js](/guides/tracking-without-fprjs) — the same API-only pattern used here, written for websites
-- [Support](mailto:support@firstpromoter.com) — reach the team if you're still stuck
+- [Tracking API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups): every parameter
+- [Mobile Attribution Providers](/guides/mobile-attribution-providers): tracking new installs with Branch, AppsFlyer or Adjust
+- [Tracking without fpr.js](/guides/tracking-without-fprjs): the same server-side approach, written for websites
+- [Support](mailto:support@firstpromoter.com): contact the team if you're stuck
