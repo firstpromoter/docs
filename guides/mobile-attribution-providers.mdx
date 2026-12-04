@@ -1,14 +1,14 @@
 ---
-title: "Mobile Attribution Providers (Branch.io and AppsFlyer)"
-description: "Use Branch.io or AppsFlyer to keep the affiliate's referral ID through an App Store or Play Store install, then report signups, purchases and subscriptions to FirstPromoter."
+title: "Mobile Attribution Providers (Branch.io, AppsFlyer, Adjust)"
+description: "Use Branch.io, AppsFlyer or Adjust to keep the affiliate's referral ID through an App Store or Play Store install, then report signups, purchases and subscriptions to FirstPromoter."
 ---
 
 [Deep Linking for Mobile Apps](/guides/mobile-deep-linking) covers referrals when the user **already has your app installed**. This guide covers the harder case: **the user doesn't have your app yet.**
 
-When someone taps an affiliate link without your app installed, iOS and Android send them to the App Store or Play Store. The store doesn't pass the link's query parameters through the install, so when the app opens for the first time the referral ID (`fpr=joe13`) is gone. Restoring it after the install is called **deferred deep linking**. FirstPromoter doesn't do this itself. Instead, a deep linking provider such as **Branch.io** or **AppsFlyer** recovers the referral ID on first open, and you report it to FirstPromoter's [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups) exactly as in the direct deep linking flow.
+When someone taps an affiliate link without your app installed, iOS and Android send them to the App Store or Play Store. The store doesn't pass the link's query parameters through the install, so when the app opens for the first time the referral ID (`fpr=joe13`) is gone. Restoring it after the install is called **deferred deep linking**. FirstPromoter doesn't do this itself. Instead, a deep linking provider such as **Branch.io**, **AppsFlyer** or **Adjust** recovers the referral ID on first open, and you report it to FirstPromoter's [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups) exactly as in the direct deep linking flow.
 
 <Note>
-  FirstPromoter doesn't receive data from Branch or AppsFlyer directly. Your app reads the referral ID from the provider's SDK and sends it to **your backend**, and your backend calls FirstPromoter. Adjust and similar providers work the same way: a link that carries custom data, an SDK callback that returns it on first open, and the same two Tracking API calls.
+  FirstPromoter doesn't receive data from Branch, AppsFlyer or Adjust directly. Your app reads the referral ID from the provider's SDK and sends it to **your backend**, and your backend calls FirstPromoter. Other providers work the same way: a link that carries custom data, an SDK callback that returns it on first open, and the same two Tracking API calls.
 </Note>
 
 ---
@@ -17,7 +17,7 @@ When someone taps an affiliate link without your app installed, iOS and Android 
 
 ```mermaid
 flowchart TD
-    A["Affiliate shares their Branch / AppsFlyer link<br/>(carries ref ID joe13)"] --> B{"App installed?"}
+    A["Affiliate shares their Branch / AppsFlyer / Adjust link<br/>(carries ref ID joe13)"] --> B{"App installed?"}
     A -. "Desktop click" .-> W["Affiliate's FirstPromoter link<br/>yourapp.com/?fpr=joe13, tracked by fpr.js"]
     B -- "No" --> C["App Store / Play Store"]
     C --> D["User installs and opens the app"]
@@ -49,11 +49,11 @@ Your app reads the same key in both cases (installed or not), so you don't need 
 
 - Your FirstPromoter **API key** and **Account ID**, from **Settings → Integrations → API integration**. Keep the key on your backend.
 - The referral ID of each affiliate. It's the value after `?fpr=` in their referral link. The [Promoters API](/api-reference-v2/api-admin) returns it as `ref_token` (and the full link as `ref_link`) for each of the promoter's campaigns.
-- A Branch or AppsFlyer account with your iOS and Android apps added, and its SDK installed in your app.
-- Universal Links (iOS) and App Links (Android) set up for the provider's link domain. Both providers generate the `apple-app-site-association` and `assetlinks.json` files for you when you enter your bundle ID, Team ID and SHA-256 certificate fingerprints in their dashboard.
+- A Branch, AppsFlyer or Adjust account with your iOS and Android apps added, and its SDK installed in your app.
+- Universal Links (iOS) and App Links (Android) set up for the provider's link domain. All three providers generate the `apple-app-site-association` and `assetlinks.json` files for you when you enter your bundle ID, Team ID and SHA-256 certificate fingerprints in their dashboard.
 
 <Tip>
-  Use the **same user identifier** in all three places: the `uid` you send to FirstPromoter at signup, the provider's user ID (Branch `setIdentity`, AppsFlyer customer user ID), and your own database. That's what lets your backend link a later purchase back to the referred user.
+  Use the **same user identifier** in all three places: the `uid` you send to FirstPromoter at signup, the provider's user ID (Branch `setIdentity`, AppsFlyer customer user ID, Adjust `user_id` event callback parameter), and your own database. That's what lets your backend link a later purchase back to the referred user.
 </Tip>
 
 ---
@@ -382,6 +382,196 @@ After signup or login, set AppsFlyer's customer user ID to your user ID (`uid`):
 
 ---
 
+## Adjust
+
+### 1. Set up Adjust
+
+<Steps>
+  <Step title="Add your app">
+    Add your iOS and Android apps in Adjust (AppView), install the Adjust SDK (version 5) with your app token, and set your app's URL scheme (for example `yourapp://`) in the app's platform settings.
+  </Step>
+  <Step title="Turn on Universal Links and App Links">
+    Choose your branded link domain (`yourapp.go.link`) and enter your Team ID, bundle ID, package name and SHA-256 fingerprints so Adjust can serve the verification files. Add the domain to **Associated Domains** in Xcode and to an `<intent-filter android:autoVerify="true">` in `AndroidManifest.xml`.
+  </Step>
+  <Step title="Create a link for your affiliates">
+    In Campaign Lab, create a link for the affiliate campaign and note its link token (the `adj_t` value).
+  </Step>
+</Steps>
+
+### 2. Create an Adjust link for each affiliate
+
+Put the referral ID **inside the deep link** (`adj_deep_link`), URL-encoded. Adjust returns that deep link to the app on first open, including for new installs, and your app reads `fpr` from it:
+
+```text
+https://yourapp.go.link?adj_t=abc123&adj_deep_link=yourapp%3A%2F%2Fref%3Ffpr%3Djoe13
+```
+
+Use Adjust's fallback and redirect [link parameters](https://help.adjust.com/en/article/link-parameters) to send desktop clicks to the affiliate's FirstPromoter link (`https://yourapp.com/?fpr=joe13`).
+
+<Note>
+  Use the `adj_` prefixed parameters (`adj_t`, `adj_deep_link`) on `go.link` domains. Custom query parameters added next to them aren't always passed through on deferred deep links, so keep the referral ID inside `adj_deep_link`.
+</Note>
+
+### 3. Read the referral ID in your app
+
+Adjust gives you the deep link in two places: the **deferred deep link callback** on the first open after an install, and your normal deep link handler when the app is already installed. For direct opens, pass the link to `processAndResolveDeeplink`; the resolved link can be your `yourapp://ref?fpr=joe13` deep link or a `go.link` URL that wraps it, so the helpers below also look inside `adj_deep_link`.
+
+<CodeGroup>
+
+```swift iOS (Swift, SDK 5)
+// AppDelegate.swift
+import AdjustSdk
+
+func application(_ application: UIApplication,
+                 didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    let config = ADJConfig(appToken: "YOUR_APP_TOKEN", environment: ADJEnvironmentProduction)
+    config?.delegate = self
+    Adjust.initSdk(config)
+    return true
+}
+
+// App already installed: Universal Link opens the app
+func application(_ application: UIApplication, continue userActivity: NSUserActivity,
+                 restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+    guard let url = userActivity.webpageURL, let deeplink = ADJDeeplink(deeplink: url) else { return false }
+    Adjust.processAndResolve(deeplink) { resolved in saveRefId(from: resolved) }
+    return true
+}
+
+extension AppDelegate: AdjustDelegate {
+    // New install: deferred deep link on first open
+    func adjustDeferredDeeplinkReceived(_ deeplink: URL?) -> Bool {
+        saveRefId(from: deeplink?.absoluteString)
+        return false // don't let the SDK open the link
+    }
+}
+
+func refId(in link: String?) -> String? {
+    guard let link, let items = URLComponents(string: link)?.queryItems else { return nil }
+    if let fpr = items.first(where: { $0.name == "fpr" })?.value { return fpr }
+    return refId(in: items.first(where: { $0.name == "adj_deep_link" })?.value)
+}
+
+func saveRefId(from link: String?) {
+    if let ref = refId(in: link) { UserDefaults.standard.set(ref, forKey: "fpr_ref_id") }
+}
+```
+
+```kotlin Android (Kotlin, SDK 5)
+// Application.onCreate(): new install, deferred deep link on first open
+val config = AdjustConfig(this, "YOUR_APP_TOKEN", AdjustConfig.ENVIRONMENT_PRODUCTION)
+config.setOnDeferredDeeplinkResponseListener { deeplink ->
+    saveRefId(this, deeplink?.toString())
+    false // don't let the SDK open the link
+}
+Adjust.initSdk(config)
+
+// Launcher Activity: app already installed, link opens the app
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    handleAdjustLink(intent)
+}
+
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    handleAdjustLink(intent)
+}
+
+private fun handleAdjustLink(intent: Intent?) {
+    val uri = intent?.data ?: return
+    Adjust.processAndResolveDeeplink(AdjustDeeplink(uri), this) { resolved ->
+        saveRefId(this, resolved)
+    }
+}
+
+fun refId(link: String?): String? {
+    if (link.isNullOrEmpty()) return null
+    val uri = Uri.parse(link)
+    return uri.getQueryParameter("fpr") ?: refId(uri.getQueryParameter("adj_deep_link"))
+}
+
+fun saveRefId(context: Context, link: String?) {
+    val ref = refId(link) ?: return
+    context.getSharedPreferences("fpr", Context.MODE_PRIVATE).edit()
+        .putString("fpr_ref_id", ref)
+        .apply()
+}
+```
+
+```javascript React Native (react-native-adjust 5)
+import { Linking } from 'react-native';
+import { Adjust, AdjustConfig, AdjustDeeplink } from 'react-native-adjust';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+function refId(link) {
+  if (!link) return null;
+  try {
+    const params = new URL(link).searchParams;
+    return params.get('fpr') ?? refId(params.get('adj_deep_link'));
+  } catch {
+    return null;
+  }
+}
+
+function saveRefId(link) {
+  const ref = refId(link);
+  if (ref) AsyncStorage.setItem('fpr_ref_id', ref);
+}
+
+// New install: deferred deep link on first open
+const config = new AdjustConfig('YOUR_APP_TOKEN', AdjustConfig.EnvironmentProduction);
+config.setDeferredDeeplinkCallback((e) => saveRefId(e.deeplink));
+config.disableDeferredDeeplinkOpening();
+Adjust.initSdk(config);
+
+// App already installed: link opens the app
+const handleUrl = (url) => {
+  if (url) Adjust.processAndResolveDeeplink(new AdjustDeeplink(url), saveRefId);
+};
+Linking.getInitialURL().then(handleUrl);
+Linking.addEventListener('url', ({ url }) => handleUrl(url));
+```
+
+```dart Flutter (adjust_sdk 5)
+import 'package:adjust_sdk/adjust.dart';
+import 'package:adjust_sdk/adjust_config.dart';
+import 'package:adjust_sdk/adjust_deeplink.dart';
+
+String? refId(String? link) {
+  final uri = link == null ? null : Uri.tryParse(link);
+  if (uri == null) return null;
+  return uri.queryParameters['fpr'] ?? refId(uri.queryParameters['adj_deep_link']);
+}
+
+Future<void> saveRefId(String? link) async {
+  final ref = refId(link);
+  if (ref != null) await storeReferralId(ref);
+}
+
+void initAdjust() {
+  final config = AdjustConfig('YOUR_APP_TOKEN', AdjustEnvironment.production);
+
+  // New install: deferred deep link on first open
+  config.deferredDeeplinkCallback = (String? deeplink) => saveRefId(deeplink);
+  config.isDeferredDeeplinkOpeningEnabled = false;
+
+  // App already installed: link opens the app (adjust_sdk 5.6.0 or later)
+  config.directDeeplinkCallback = (String? incomingLink) async {
+    if (incomingLink == null) return;
+    final resolved = await Adjust.processAndResolveDeeplink(AdjustDeeplink(incomingLink));
+    await saveRefId(resolved);
+  };
+
+  Adjust.initSdk(config);
+}
+```
+
+</CodeGroup>
+
+Use the sandbox environment (`ADJEnvironmentSandbox`, `ENVIRONMENT_SANDBOX`, `EnvironmentSandbox`, `AdjustEnvironment.sandbox`) while testing. When the user makes a purchase, add your user ID (`uid`) to the purchase event as a `user_id` callback parameter, as shown in [Purchases and subscriptions](#purchases-and-subscriptions).
+
+---
+
 ## Report the signup to FirstPromoter
 
 From here on the flow is the same for every provider and for [direct deep linking](/guides/mobile-deep-linking#step-3-report-the-referral-to-firstpromoter).
@@ -444,18 +634,20 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
     Call `/track/sale` when your **billing source of truth** confirms the payment: App Store Server Notifications, Google Play Real-time Developer Notifications, a subscription platform such as RevenueCat, or Stripe if you bill on the web. These report renewals, refunds and cancellations from the server side, so the money has actually been received.
   </Tab>
   <Tab title="Provider postbacks">
-    If your app already logs purchase events to Branch or AppsFlyer, the provider can forward them to your backend, and your backend calls `/track/sale`. Use this only for purchase events that you validate (for example, log the event after your server verifies the receipt), because the app reports these events itself.
+    If your app already logs purchase events to Branch, AppsFlyer or Adjust, the provider can forward them to your backend, and your backend calls `/track/sale`. Use this only for purchase events that you validate (for example, log the event after your server verifies the receipt), because the app reports these events itself.
 
     **AppsFlyer Push API.** In AppsFlyer, open **Export → API Access**, go to the **Push API** section, and add an endpoint on your backend. Select the in-app events to send, such as `af_purchase` and `af_subscribe`. Log those events with `af_revenue`, `af_currency` and `af_order_id` (the store transaction ID). AppsFlyer doesn't sign Push API requests: set a Push API authentication token (sent as a custom header) or allowlist AppsFlyer's IP addresses, and reject other requests.
 
     **Branch webhooks.** In Branch, open **Data Feeds → Webhooks → Add New Webhook**, enter your backend URL, and filter on your purchase events, such as `PURCHASE` and `SUBSCRIBE`. Log them with revenue, currency and the transaction ID, and call `setIdentity` so the webhook carries your user ID. Branch doesn't sign webhooks either: add a secret header in the webhook's filters or allowlist Branch's IP addresses.
 
-    | FirstPromoter field | AppsFlyer Push API field | Branch webhook field |
-    |---|---|---|
-    | `uid` | `customer_user_id` | `user_data.developer_identity` |
-    | `event_id` | `af_order_id` inside `event_value` | event data `transaction_id` |
-    | `amount` | `event_revenue` in cents (× 100), or as is for zero-decimal currencies | event data `revenue`, converted the same way |
-    | `currency` | `event_revenue_currency` | event data `currency` |
+    **Adjust server callbacks.** In Adjust, open your app's **Server callbacks** and add a callback for your purchase event, for example `https://api.yourapp.com/webhooks/adjust?event={event_name}&revenue={revenue_float}&currency={currency}`. In the app, track the purchase event with `setRevenue`, and add two callback parameters to it: `addCallbackParameter("user_id", uid)` and `addCallbackParameter("transaction_id", storeTransactionId)` (on iOS: `addCallbackParameter("user_id", value: uid)`). Adjust [appends an event's callback parameters](https://dev.adjust.com/en/sdk/ios/features/events) to your callback URL as query parameters, so the request arrives as `…&currency=USD&user_id=usr_12345&transaction_id=2000000123456789`; you don't add placeholders for them. Adjust doesn't sign callbacks: allowlist Adjust's IP addresses or include a secret in the callback URL.
+
+    | FirstPromoter field | AppsFlyer Push API field | Branch webhook field | Adjust server callback |
+    |---|---|---|---|
+    | `uid` | `customer_user_id` | `user_data.developer_identity` | `user_id` event callback parameter |
+    | `event_id` | `af_order_id` inside `event_value` | event data `transaction_id` | `transaction_id` event callback parameter |
+    | `amount` | `event_revenue` in cents (× 100), or as is for zero-decimal currencies | event data `revenue`, converted the same way | `{revenue_float}`, converted the same way |
+    | `currency` | `event_revenue_currency` | event data `currency` | `{currency}` |
 
     <Note>
       Send one test event and log the raw request before you map fields: payload layouts depend on the provider's settings and SDK version.
@@ -512,7 +704,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 - **Matching isn't guaranteed.** On Android, providers can usually match the install exactly through the Google Play Install Referrer. On iOS there's no equivalent, so providers match the click to the first open with probabilistic methods. Matching can fail if too much time passes between the click and the first open, if the user clicks on one device and installs on another, or with some privacy settings and VPNs.
 - **Clicks inside in-app browsers** (Instagram, Facebook, TikTok, some email apps) may not open the app even when it's installed. The deferred flow still works: the user goes to the store and the provider matches the first open.
 - **First touch wins.** If the app already has a stored referral ID, decide whether a newer link replaces it. FirstPromoter attributes the lead to the `ref_id` you send at signup.
-- **Desktop and web signups.** Desktop clicks go to the affiliate's FirstPromoter link through `$desktop_url` or `af_web_dp`, so signups on your website keep being tracked by `fpr.js`.
+- **Desktop and web signups.** Desktop clicks go to the affiliate's FirstPromoter link through `$desktop_url`, `af_web_dp` or Adjust's fallback parameters, so signups on your website keep being tracked by `fpr.js`.
 - **Promo codes as a backup.** If affiliates also have promo codes, send the code the user entered as `promo_code` on `/track/sale` (see the [Sales API reference](/api-reference-v2/api-admin/tracking-api/sales)).
 
 ---
@@ -521,13 +713,13 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 
 <Steps>
   <Step title="Register a test device">
-    AppsFlyer: add the device under **Settings → Test Devices**, or use the "My Device ID by AppsFlyer" app. Branch: add it under **Configuration → Testing & Monitoring → Test Devices** and use **Refresh device** between tests. Without this, reinstalls on the same device may not count as new installs.
+    AppsFlyer: add the device under **Settings → Test Devices**, or use the "My Device ID by AppsFlyer" app. Branch: add it under **Configuration → Testing & Monitoring → Test Devices** and use **Refresh device** between tests. Adjust: build with the sandbox environment. Without this, reinstalls on the same device may not count as new installs.
   </Step>
   <Step title="Test the installed case">
     With the app installed, tap the link from Notes or Messages (not by pasting it into Safari's address bar). The app should open and store `fpr_ref_id`.
   </Step>
   <Step title="Test the deferred case">
-    Delete the app, tap the link, and when the store opens, install your build from Xcode or Android Studio instead. On first open, check the logs: Branch should report `+is_first_session: true` with your `fpr_ref_id`; AppsFlyer should return status `FOUND` with `isDeferred` true. For Branch tests, use the test key (`Branch.setUseTestBranchKey(true)` on iOS, `io.branch.sdk.TestMode` in the Android manifest) and a link created with the test key.
+    Delete the app, tap the link, and when the store opens, install your build from Xcode or Android Studio instead. On first open, check the logs: Branch should report `+is_first_session: true` with your `fpr_ref_id`; AppsFlyer should return status `FOUND` with `isDeferred` true; Adjust should call the deferred deep link callback with your `yourapp://ref?fpr=joe13` link. For Branch tests, use the test key (`Branch.setUseTestBranchKey(true)` on iOS, `io.branch.sdk.TestMode` in the Android manifest) and a link created with the test key.
   </Step>
   <Step title="Test the signup">
     Sign up in the app and confirm your backend sent `ref_id`. The referral should appear in FirstPromoter under the affiliate.
@@ -540,7 +732,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 | Symptom | Likely cause |
 |---|---|
 | The link opens the browser or store although the app is installed | Universal Links / App Links aren't verified: check Associated Domains, the intent filter, the bundle ID / Team ID / SHA-256 fingerprints in the provider dashboard, or the link was pasted into the address bar. |
-| The deep link callback never returns the referral ID | The listener was registered after the SDK started, or you read the wrong key: `fpr_ref_id` for Branch, `deep_link_sub1` for AppsFlyer. |
+| The deep link callback never returns the referral ID | The listener was registered after the SDK started, or you read the wrong key: `fpr_ref_id` for Branch, `deep_link_sub1` for AppsFlyer, `fpr` inside the deep link for Adjust. |
 | It works when installed but not after a fresh install | The device wasn't reset between tests, too much time passed between click and open, or iOS couldn't match the install. Re-test with a registered test device. |
 | `/track/signup` succeeds but the referral isn't under the affiliate | `ref_id` doesn't match the promoter's referral ID exactly, or the signup was already tracked without a `ref_id`. |
 | `/track/sale` returns 404 | No referred lead matches the `uid` or `email`: the user wasn't referred, the signup used a different identifier, or the promoter is banned. |
@@ -555,7 +747,7 @@ An attribution provider is real integration work and, beyond free tiers, an ongo
 
 - If most referred users **already have your app**, direct [deep linking](/guides/mobile-deep-linking) may be enough.
 - If many referred signups are **new installs**, you need deferred deep linking. On Android only, the Google Play Install Referrer API from the [deep linking guide](/guides/mobile-deep-linking#limitations-of-direct-deep-linking) is a free alternative; for iOS you need a provider.
-- If you already use Branch or AppsFlyer for ad attribution, reuse it rather than adding a second SDK.
+- If you already use Branch, AppsFlyer or Adjust for ad attribution, reuse it rather than adding a second SDK.
 
 ---
 
@@ -565,4 +757,5 @@ An attribution provider is real integration work and, beyond free tiers, an ongo
 - [Tracking API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups)
 - Branch documentation: [Deep linking](https://help.branch.io/developers-hub/docs/creating-a-deep-link), [Webhooks](https://help.branch.io/developers-hub/docs/webhooks), [Testing](https://help.branch.io/developers-hub/docs/testing-your-branch-integration)
 - AppsFlyer documentation: [Unified Deep Linking for iOS](https://dev.appsflyer.com/hc/docs/dl_ios_unified_deep_linking) and [Android](https://dev.appsflyer.com/hc/docs/dl_android_unified_deep_linking), [OneLink parameters](https://support.appsflyer.com/hc/en-us/articles/207447163-About-link-structure-and-parameters), [Push API](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data)
+- Adjust documentation: [Deferred deep linking](https://dev.adjust.com/en/sdk/android/features/deep-links/deferred), [Link parameters](https://help.adjust.com/en/article/link-parameters), [Server callbacks](https://help.adjust.com/en/article/server-callbacks)
 - [Support](mailto:support@firstpromoter.com): contact the team if you're still stuck
