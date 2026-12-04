@@ -77,6 +77,10 @@ Your app reads the same key in both cases (installed or not), so you don't need 
   </Step>
 </Steps>
 
+<Tip>
+  For screenshots of these dashboard screens (app settings, redirects, Universal Links), see Branch's [Basic Link Configuration](https://help.branch.io/account-hub/basic-link-configuration) guide.
+</Tip>
+
 ### 2. Create a Branch link for each affiliate
 
 Store the referral ID under a custom key, `fpr_ref_id` in this guide, and use the affiliate's FirstPromoter link as the desktop and fallback URL.
@@ -227,6 +231,10 @@ After signup or login, call Branch's `setIdentity` with your user ID (`uid`), no
     Add `applinks:yourapp.onelink.me` to **Associated Domains** in Xcode and an `<intent-filter android:autoVerify="true">` for `yourapp.onelink.me` with the template's path prefix to `AndroidManifest.xml`.
   </Step>
 </Steps>
+
+<Tip>
+  For screenshots of the OneLink template setup, see AppsFlyer's [Create a OneLink template](https://support.appsflyer.com/hc/en-us/articles/207032246-Create-a-OneLink-template) guide.
+</Tip>
 
 ### 2. Create a OneLink for each affiliate
 
@@ -397,6 +405,10 @@ After signup or login, set AppsFlyer's customer user ID to your user ID (`uid`):
     In Campaign Lab, create a link for the affiliate campaign and note its link token (the `adj_t` value).
   </Step>
 </Steps>
+
+<Tip>
+  For screenshots of the link setup, see Adjust's [Manage your custom link setup](https://help.adjust.com/en/article/manage-custom-link-setup) and [Deep link generator](https://help.adjust.com/en/article/deep-link-generator) guides.
+</Tip>
 
 ### 2. Create an Adjust link for each affiliate
 
