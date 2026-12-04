@@ -446,7 +446,7 @@ func application(_ application: UIApplication,
 func application(_ application: UIApplication, continue userActivity: NSUserActivity,
                  restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
     guard let url = userActivity.webpageURL, let deeplink = ADJDeeplink(deeplink: url) else { return false }
-    Adjust.processAndResolve(deeplink) { resolved in saveRefId(from: resolved) }
+    Adjust.processAndResolveDeeplink(deeplink) { resolved in saveRefId(from: resolved) } // resolved: String?
     return true
 }
 
