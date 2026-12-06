@@ -187,7 +187,7 @@ Your app reads the same key in both cases (installed or not), so you don't need 
 
 ### 2. Create a Branch link for each affiliate
 
-Store the referral ID under a custom key, `fpr_ref_id` in this guide, and use the affiliate's FirstPromoter link as the desktop and fallback URL.
+Store the referral ID under a custom key, `fpr_ref_id` in this guide, and use the affiliate's FirstPromoter link as the desktop URL (`$desktop_url`).
 
 <CodeGroup>
 
@@ -201,8 +201,7 @@ curl -X POST https://api2.branch.io/v1/url \
     "campaign": "firstpromoter",
     "data": {
       "fpr_ref_id": "joe13",
-      "$desktop_url": "https://yourapp.com/?fpr=joe13",
-      "$fallback_url": "https://yourapp.com/?fpr=joe13"
+      "$desktop_url": "https://yourapp.com/?fpr=joe13"
     }
   }'
 ```
@@ -212,6 +211,8 @@ https://yourapp.app.link/?fpr_ref_id=joe13&~channel=affiliate&~feature=referral&
 ```
 
 </CodeGroup>
+
+Don't set `$fallback_url` on these links. Branch uses it ahead of the App Store and Play Store URLs from your Branch settings, so people without the app would land on your website instead of the store and the install wouldn't be matched. Without it, phones go to the store and desktop clicks go to `$desktop_url`.
 
 The API returns a short link such as `https://yourapp.app.link/AbC123`. Show it to the affiliate as their mobile referral link, next to or instead of the plain FirstPromoter link.
 
@@ -534,7 +535,7 @@ Use Adjust's fallback and redirect [link parameters](https://help.adjust.com/en/
 
 ### 3. Read the referral ID in your app
 
-Adjust gives you the deep link in two places: the **deferred deep link callback** on the first open after an install, and your normal deep link handler when the app is already installed. For direct opens, pass the link to `processAndResolveDeeplink`; the resolved link can be your `yourapp://ref?fpr=joe13` deep link or a `go.link` URL that wraps it, so the helpers below also look inside `adj_deep_link`.
+Adjust gives you the deep link in two places: the **deferred deep link callback** on the first open after an install, and your normal deep link handler when the app is already installed. For direct opens, pass the link to Adjust's resolve method (`processAndResolve` in Swift, `processAndResolveDeeplink` on the other platforms); the resolved link can be your `yourapp://ref?fpr=joe13` deep link or a `go.link` URL that wraps it, so the helpers below also look inside `adj_deep_link`.
 
 <CodeGroup>
 
@@ -554,7 +555,7 @@ func application(_ application: UIApplication,
 func application(_ application: UIApplication, continue userActivity: NSUserActivity,
                  restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
     guard let url = userActivity.webpageURL, let deeplink = ADJDeeplink(deeplink: url) else { return false }
-    Adjust.processAndResolveDeeplink(deeplink) { resolved in saveRefId(from: resolved) } // resolved: String?
+    Adjust.processAndResolve(deeplink) { resolved in saveRefId(from: resolved) } // resolved: String?
     return true
 }
 
@@ -742,7 +743,7 @@ curl --request POST \
 ```
 
 - `amount` is in cents (`999` = $9.99), except for zero-decimal currencies such as `JPY`.
-- `event_id` must be unique per payment. The store transaction ID works well; FirstPromoter uses it to ignore retried calls.
+- `event_id` must be unique per payment. The store transaction ID works well; FirstPromoter rejects a second sale with the same `event_id` with `409 Conflict`, so retried calls aren't counted twice.
 - Send `currency` when it differs from your FirstPromoter default currency.
 
 For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admin/tracking-api/refund) (with the refunded sale's `event_id` as `sale_event_id`) and [`/track/cancellation`](/api-reference-v2/api-admin/tracking-api/cancellation).
@@ -773,7 +774,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
       Send one test event and log the raw request before you map fields: payload layouts depend on the provider's settings and SDK version.
     </Note>
 
-    A minimal backend handler for an AppsFlyer Push API POST. It answers 200 only when the sale was recorded or the user isn't a referral, and a 5xx error otherwise:
+    A minimal backend handler for an AppsFlyer Push API POST. It answers 200 when the sale was recorded, was already recorded, or the user isn't a referral, and a 5xx error otherwise:
 
     ```javascript Node.js (Express)
     app.post('/webhooks/appsflyer', express.json(), async (req, res) => {
@@ -822,8 +823,9 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
         return res.sendStatus(502);
       }
 
-      // 404 means the user isn't a referral: expected, acknowledge it.
-      if (response.ok || response.status === 404) return res.sendStatus(200);
+      // 404: the user isn't a referral. 409: a sale with this event_id is already recorded
+      // (a retried delivery). Both are expected, so acknowledge them.
+      if (response.ok || response.status === 404 || response.status === 409) return res.sendStatus(200);
 
       // Any other error: log it so you can resend the sale, and report the failure.
       // Resending is safe because FirstPromoter deduplicates on event_id.
@@ -863,7 +865,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
     Sign up in the app and confirm your backend sent `ref_id`. The referral should appear in FirstPromoter under the affiliate.
   </Step>
   <Step title="Test a purchase">
-    Make a sandbox purchase and confirm one sale (not two) appears for the referral. Retry the same webhook to check that `event_id` deduplicates it.
+    Make a sandbox purchase and confirm one sale (not two) appears for the referral. Retry the same webhook: FirstPromoter should answer `409`, your handler `200`, and the sale should still appear once.
   </Step>
 </Steps>
 
