@@ -125,7 +125,7 @@ Add one entry per program, each with its own key, for example `firstpromoter-acm
 
 Tools follow the program's settings for your dashboard: a column the program hides from you cannot be used as a filter or lookup, and the tool returns an error instead.
 
-Every `list_*` tool, including `list_campaigns` and `list_referral_links`, is paginated with `page` (default 1) and `per_page` (default 20, maximum 50) and returns `page`, `per_page`, `total_count` and `total_pages` in its `meta`. The tools return the same fields as the [Affiliate API](/api-reference-v2/api-affiliate/introduction).
+Every `list_*` tool, including `list_campaigns` and `list_referral_links`, is paginated with `page` (default 1) and `per_page` (default 20, maximum 50) and returns `page`, `per_page`, `total_count` and `total_pages` in its `meta`. A `page` past the last one returns an empty list, but one so large that it would skip more than 9,223,372,036,854,775,807 records returns the error `"page" is too large`. The tools return the same fields as the [Affiliate API](/api-reference-v2/api-affiliate/introduction).
 
 ## Errors
 
