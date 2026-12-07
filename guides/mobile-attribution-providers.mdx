@@ -743,7 +743,7 @@ curl --request POST \
 ```
 
 - `amount` is in cents (`999` = $9.99), except for zero-decimal currencies such as `JPY`.
-- `event_id` must be unique per payment. The store transaction ID works well; FirstPromoter rejects a second sale with the same `event_id` with `409 Conflict`, so retried calls aren't counted twice.
+- `event_id` must be unique per payment. The store transaction ID works well. FirstPromoter answers `409 Conflict` when a sale with the same `event_id` is already saved, which covers a retry that arrives after the first sale. It doesn't cover two copies of the same sale sent at the same time: both can be recorded, with two commissions. Webhooks are retried and can arrive in parallel, so record each transaction ID on your backend and send it to FirstPromoter only once, as the handler below does.
 - Send `currency` when it differs from your FirstPromoter default currency.
 
 For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admin/tracking-api/refund) (with the refunded sale's `event_id` as `sale_event_id`) and [`/track/cancellation`](/api-reference-v2/api-admin/tracking-api/cancellation).
@@ -774,7 +774,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
       Send one test event and log the raw request before you map fields: payload layouts depend on the provider's settings and SDK version.
     </Note>
 
-    A minimal backend handler for an AppsFlyer Push API POST. It answers 200 when the sale was recorded, was already recorded, or the user isn't a referral, and a 5xx error otherwise:
+    A minimal backend handler for an AppsFlyer Push API POST. Before it calls FirstPromoter, it claims the transaction ID in your database, so only one delivery of a payment sends the sale. It answers 200 when the sale was recorded, had already been sent, or the user isn't a referral; 503 while another delivery of the same payment is still being sent, so AppsFlyer retries it later; and 502 when FirstPromoter fails, after releasing the claim so a retry can send the sale:
 
     ```javascript Node.js (Express)
     app.post('/webhooks/appsflyer', express.json(), async (req, res) => {
@@ -807,9 +807,32 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
       const ZERO_DECIMAL = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
       const amount = ZERO_DECIMAL.includes(currency) ? Math.round(revenue) : Math.round(revenue * 100);
 
+      // Required: claim the transaction ID before calling FirstPromoter. FirstPromoter's 409 only
+      // catches a retry that arrives after the first sale is saved; two deliveries at the same time
+      // can both be recorded. `db` is a PostgreSQL pool (for example from `pg`), with this table:
+      //   CREATE TABLE fpr_sales (transaction_id text PRIMARY KEY, status text NOT NULL,
+      //                           claimed_at timestamptz NOT NULL DEFAULT now());
+      // The primary key lets only one delivery claim an ID. A claim left by a crashed request
+      // can be taken over after 5 minutes.
+      const orderId = String(values.af_order_id);
+      const claim = await db.query(
+        `INSERT INTO fpr_sales (transaction_id, status) VALUES ($1, 'in_progress')
+         ON CONFLICT (transaction_id) DO UPDATE SET claimed_at = now()
+           WHERE fpr_sales.status = 'in_progress' AND fpr_sales.claimed_at < now() - interval '5 minutes'
+         RETURNING transaction_id`,
+        [orderId]
+      );
+      if (claim.rowCount === 0) {
+        const { rows } = await db.query('SELECT status FROM fpr_sales WHERE transaction_id = $1', [orderId]);
+        if (rows[0]?.status === 'completed') return res.sendStatus(200); // already sent: don't call again
+        return res.sendStatus(503); // another delivery is sending it: let AppsFlyer retry later
+      }
+      const release = () => db.query('DELETE FROM fpr_sales WHERE transaction_id = $1', [orderId]);
+
       let response;
       try {
         response = await fetch('https://api.firstpromoter.com/api/v2/track/sale', {
+          signal: AbortSignal.timeout(30_000), // finish well before a claim can be taken over
           method: 'POST',
           headers: {
             'Account-ID': process.env.FP_ACCOUNT_ID,
@@ -820,16 +843,20 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
         });
       } catch (err) {
         console.error('FirstPromoter unreachable', err);
+        await release();
         return res.sendStatus(502);
       }
 
-      // 404: the user isn't a referral. 409: a sale with this event_id is already recorded
-      // (a retried delivery). Both are expected, so acknowledge them.
-      if (response.ok || response.status === 404 || response.status === 409) return res.sendStatus(200);
+      // 404: the user isn't a referral. 409: a sale with this event_id is already saved
+      // (a retry after the first sale). Both are final, so mark the payment done and acknowledge.
+      if (response.ok || response.status === 404 || response.status === 409) {
+        await db.query("UPDATE fpr_sales SET status = 'completed' WHERE transaction_id = $1", [orderId]);
+        return res.sendStatus(200);
+      }
 
-      // Any other error: log it so you can resend the sale, and report the failure.
-      // Resending is safe because FirstPromoter deduplicates on event_id.
+      // Any other error: release the claim so a later retry can send the sale, and report the failure.
       console.error('FirstPromoter error', response.status, await response.text());
+      await release();
       return res.sendStatus(502);
     });
     ```
@@ -865,7 +892,10 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
     Sign up in the app and confirm your backend sent `ref_id`. The referral should appear in FirstPromoter under the affiliate.
   </Step>
   <Step title="Test a purchase">
-    Make a sandbox purchase and confirm one sale (not two) appears for the referral. Retry the same webhook: FirstPromoter should answer `409`, your handler `200`, and the sale should still appear once.
+    Make a sandbox purchase and confirm one sale (not two) appears for the referral. Retry the same webhook: your handler should answer `200` without calling FirstPromoter again, and the sale should still appear once.
+  </Step>
+  <Step title="Test two deliveries at the same time">
+    Send the same webhook twice in parallel, for example two `curl` requests started together. Your backend should call FirstPromoter once: one request gets `200`, the other `503`. Send it again after both finish: you should get `200`, and the sale should still appear once.
   </Step>
 </Steps>
 
@@ -876,7 +906,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 | It works when installed but not after a fresh install | The device wasn't reset between tests, too much time passed between click and open, or iOS couldn't match the install. Re-test with a registered test device. |
 | `/track/signup` returns 404 | No promoter has this referral ID: check that `ref_id` matches the affiliate's referral ID exactly (no extra spaces or URL encoding), and that the affiliate isn't blocked from tracking. |
 | `/track/sale` returns 404 | No referred lead matches the `uid` or `email`: the user wasn't referred, the signup used a different identifier, or the promoter is banned. |
-| Sales are counted twice | `event_id` changes between retries. Use the store transaction ID. |
+| Sales are counted twice | `event_id` changes between retries (use the store transaction ID), or two deliveries of the same payment arrived at the same time and your backend didn't claim the transaction ID before calling FirstPromoter. |
 | Sale amounts are 100 times too small or too large | `amount` must be in cents, except for zero-decimal currencies. |
 
 ---
