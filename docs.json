@@ -4,9 +4,18 @@
   "name": "FirstPromoter Docs",
   "description": "FirstPromoter developer docs: set up affiliate and referral tracking, connect billing and payout providers, receive webhooks, and use the REST API and MCP server.",
   "colors": {
-    "primary": "#2497F3",
-    "light": "#42A5F5",
-    "dark": "#1A1C25"
+    "primary": "#1F2022",
+    "light": "#EEF0A1",
+    "dark": "#1F2022"
+  },
+  "background": {
+    "color": {
+      "light": "#F4F4F1",
+      "dark": "#1F2022"
+    }
+  },
+  "fonts": {
+    "family": "Outfit"
   },
   "favicon": "/favicon.png",
   "contextual": {
