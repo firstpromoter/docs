@@ -843,6 +843,10 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 
     async function sendPendingSales() {
       const client = await db.connect();
+      // The connection can drop while a FirstPromoter call is waiting: log it instead of crashing.
+      const onError = (err) => console.error('Worker database connection lost', err);
+      client.on('error', onError);
+      let failure;
       try {
         for (;;) {
           await client.query('BEGIN');
@@ -889,14 +893,30 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
           await client.query('COMMIT');
         }
       } catch (err) {
+        failure = err;
         await client.query('ROLLBACK').catch(() => {});
         throw err;
       } finally {
-        client.release();
+        client.off('error', onError);
+        client.release(failure); // after an error, close the connection instead of reusing it
       }
     }
 
-    setInterval(() => sendPendingSales().catch((err) => console.error('Sale worker failed', err)), 15_000);
+    // Start a run only after the previous one has finished. While FirstPromoter is slow or down,
+    // overlapping runs would each hold a pool connection until none is left for the webhook,
+    // which would then answer 500 to every push.
+    let workerRunning = false;
+    setInterval(async () => {
+      if (workerRunning) return;
+      workerRunning = true;
+      try {
+        await sendPendingSales();
+      } catch (err) {
+        console.error('Sale worker failed', err);
+      } finally {
+        workerRunning = false;
+      }
+    }, 15_000);
     ```
 
     **Catch missing pushes.** A push that your endpoint didn't save (your server was down, slow or answered with an error) doesn't reach your database, and AppsFlyer doesn't document sending it again. Once a day, compare your purchase events in AppsFlyer's raw-data reports (in the dashboard or through the [Pull API](https://support.appsflyer.com/hc/en-us/articles/360007530258-Pull-API-raw-data)) or your store or billing records with the `fpr_sales` table. Insert any missing payment as a `pending` row, and the worker sends it. Check rows with status `failed` too: after fixing the cause, set them back to `pending` with `attempts = 0`.
