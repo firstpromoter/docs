@@ -755,7 +755,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
     Call `/track/sale` when your **billing source of truth** confirms the payment: App Store Server Notifications, Google Play Real-time Developer Notifications, a subscription platform such as RevenueCat, or Stripe if you bill on the web. These report renewals, refunds and cancellations from the server side, so the money has actually been received.
   </Tab>
   <Tab title="Provider postbacks">
-    If your app already logs purchase events to Branch, AppsFlyer or Adjust, the provider can forward them to your backend, and your backend calls `/track/sale`. The app reports these events itself, so a forwarded event doesn't prove a payment: before calling `/track/sale`, your backend must match each transaction ID to a purchase that your server verified with the App Store Server API or the Google Play Developer API. Store or billing webhooks avoid this step.
+    If your app already logs purchase events to Branch, AppsFlyer or Adjust, the provider can forward them to your backend, and your backend calls `/track/sale`. The app reports these events itself, so a forwarded event doesn't prove a payment: before calling `/track/sale`, your backend must match each transaction ID to a purchase that your server verified with the App Store Server API or the Google Play Developer API, and send the user ID, amount and currency from that verified record, not from the event. Store or billing webhooks avoid this step.
 
     **AppsFlyer Push API.** In AppsFlyer, open **Export → API Access**, go to the **Push API** section, and add an endpoint on your backend. Select the in-app events to send, such as `af_purchase` and `af_subscribe`. Log those events with `af_revenue`, `af_currency` and `af_order_id` (the store transaction ID). AppsFlyer doesn't sign Push API requests: set a Push API authentication token (sent as a custom header) or allowlist AppsFlyer's IP addresses, and reject other requests.
 
@@ -774,7 +774,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
       Send one test event and log the raw request before you map fields: payload layouts depend on the provider's settings and SDK version.
     </Note>
 
-    A minimal backend for the AppsFlyer Push API. AppsFlyer needs an HTTP `200` within 4 seconds, or it counts the push as failed, and its [Push API documentation](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data) doesn't say that failed pushes are sent again. So the route doesn't call FirstPromoter: it checks the request, saves the sale in your database and answers `200` right away. A background worker then checks each saved sale against your verified purchases, sends it to FirstPromoter and retries failures. The transaction ID is the table's primary key, so a payment delivered twice is saved and sent once:
+    A minimal backend for the AppsFlyer Push API. AppsFlyer needs an HTTP `200` within 4 seconds, or it counts the push as failed, and its [Push API documentation](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data) doesn't say that failed pushes are sent again. So the route doesn't call FirstPromoter: it checks the request, saves the sale in your database and answers `200` right away. A background worker then looks up each saved sale in your verified purchases, sends the verified values to FirstPromoter and retries failures. The transaction ID is the table's primary key, so a payment delivered twice is saved and sent once:
 
     ```javascript Node.js (Express)
     import pg from 'pg';
@@ -825,7 +825,9 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
         const amount = ZERO_DECIMAL.includes(currency) ? Math.round(revenue) : Math.round(revenue * 100);
 
         // Save the sale and answer at once. Another delivery of the same payment hits the
-        // primary key and is skipped, so FirstPromoter gets each payment once.
+        // primary key and is skipped, so FirstPromoter gets each payment once. The uid, amount
+        // and currency come from the app, so they aren't trusted: they're kept for logging only,
+        // and the worker sends the values of the verified purchase instead.
         await db.query(
           `INSERT INTO fpr_sales (transaction_id, uid, amount, currency) VALUES ($1, $2, $3, $4)
            ON CONFLICT (transaction_id) DO NOTHING`,
@@ -839,11 +841,14 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
     });
 
     // REQUIRED: replace this stub before you go live. The app reports purchase events itself, so
-    // a push doesn't prove a payment. Look the transaction ID up in the purchases your server
-    // verified with the App Store Server API or the Google Play Developer API, and return true
-    // only for a paid, unrefunded purchase. Until then, the worker sends no sales.
-    async function isVerifiedPurchase(transactionId) {
-      throw new Error('isVerifiedPurchase() is not implemented');
+    // a push proves neither the payment, the buyer nor the price. Look the transaction ID up in
+    // the purchases your server verified with the App Store Server API or the Google Play
+    // Developer API. For a paid, unrefunded purchase, return { uid, amount, currency } from that
+    // record: the buyer's user ID as sent to /track/signup, and the price in FirstPromoter units
+    // (cents, or whole units for zero-decimal currencies). Return null if it isn't verified (yet).
+    // Until then, the worker sends no sales.
+    async function getVerifiedPurchase(transactionId) {
+      throw new Error('getVerifiedPurchase() is not implemented');
     }
 
     // Background worker: sends saved sales to FirstPromoter and retries failures.
@@ -869,10 +874,15 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 
           let result = 'retry';
           try {
-            if (!(await isVerifiedPurchase(sale.transaction_id))) {
+            const purchase = await getVerifiedPurchase(sale.transaction_id);
+            if (!purchase) {
               // Not verified yet (or never will be): retry later like any other failure.
               console.error('Purchase not verified yet, not sending:', sale.transaction_id);
             } else {
+              if (purchase.uid !== sale.uid || purchase.amount !== sale.amount || purchase.currency !== sale.currency) {
+                console.error('Pushed sale differs from the verified purchase, sending the verified values:',
+                  sale.transaction_id, { pushed: [sale.uid, sale.amount, sale.currency], verified: [purchase.uid, purchase.amount, purchase.currency] });
+              }
               const response = await fetch('https://api.firstpromoter.com/api/v2/track/sale', {
                 signal: AbortSignal.timeout(30_000), // the worker isn't bound by AppsFlyer's 4 seconds
                 method: 'POST',
@@ -881,7 +891,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
                   Authorization: `Bearer ${process.env.FP_API_KEY}`,
                   'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ uid: sale.uid, event_id: sale.transaction_id, amount: sale.amount, currency: sale.currency }),
+                body: JSON.stringify({ uid: purchase.uid, event_id: sale.transaction_id, amount: purchase.amount, currency: purchase.currency }),
               });
               if (response.ok || response.status === 409) {
                 // 2xx: recorded. 409: a sale with this event_id is already saved, for example
@@ -975,10 +985,10 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
     Sign up in the app and confirm your backend sent `ref_id`. The referral should appear in FirstPromoter under the affiliate.
   </Step>
   <Step title="Test a purchase">
-    Implement `isVerifiedPurchase` first. Make a sandbox purchase. The webhook should answer `200` within a second, and after the worker's next run one sale (not two) should appear for the referral and the `fpr_sales` row should be `completed`. Send the same webhook again: it should answer `200`, FirstPromoter shouldn't be called again, and the sale should still appear once.
+    Implement `getVerifiedPurchase` first. Make a sandbox purchase. The webhook should answer `200` within a second, and after the worker's next run one sale (not two) should appear for the referral and the `fpr_sales` row should be `completed`. Send the same webhook again: it should answer `200`, FirstPromoter shouldn't be called again, and the sale should still appear once.
   </Step>
   <Step title="Test duplicates and failures">
-    Send the same webhook twice in parallel, for example two `curl` requests started together: both should get `200`, `fpr_sales` should have one row, and FirstPromoter should get one sale. Then make FirstPromoter calls fail, for example with a wrong `FP_API_KEY`, and send a new purchase: the row should stay `pending` and its `attempts` should go up. Restore the key: the next try should record the sale once. Push a transaction ID that your server never verified: FirstPromoter shouldn't be called, and the row should stay `pending` until it becomes `failed` after 10 tries (about 17 hours). Push a purchase for a user who isn't a referral: after about 6 minutes, the row should be `not_referred`.
+    Send the same webhook twice in parallel, for example two `curl` requests started together: both should get `200`, `fpr_sales` should have one row, and FirstPromoter should get one sale. Then make FirstPromoter calls fail, for example with a wrong `FP_API_KEY`, and send a new purchase: the row should stay `pending` and its `attempts` should go up. Restore the key: the next try should record the sale once. Push a transaction ID that your server never verified: FirstPromoter shouldn't be called, and the row should stay `pending` until it becomes `failed` after 10 tries (about 17 hours). Push a verified transaction with a higher `af_revenue` or another user's `customer_user_id`: FirstPromoter should get the verified amount and user, and the mismatch should be logged. Push a purchase for a user who isn't a referral: after about 6 minutes, the row should be `not_referred`.
   </Step>
 </Steps>
 
