@@ -743,7 +743,7 @@ curl --request POST \
 ```
 
 - `amount` is in cents (`999` = $9.99), except for zero-decimal currencies such as `JPY`.
-- `event_id` must be unique per payment. The store transaction ID works well. FirstPromoter answers `409 Conflict` when a sale with the same `event_id` is already saved, which covers a retry that arrives after the first sale. It doesn't cover two copies of the same sale sent at the same time: both can be recorded, with two commissions. Webhooks are retried and can arrive in parallel, so record each transaction ID on your backend and send it to FirstPromoter only once, as the handler below does.
+- `event_id` must be unique per payment. The store transaction ID works well. FirstPromoter answers `409 Conflict` when a sale with the same `event_id` is already saved, which covers a copy that arrives after the first sale. It doesn't cover two copies of the same sale sent at the same time: both can be recorded, with two commissions. Webhooks can be delivered more than once, sometimes in parallel, so record each transaction ID on your backend and send it to FirstPromoter only once, as the handler below does.
 - Send `currency` when it differs from your FirstPromoter default currency.
 
 For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admin/tracking-api/refund) (with the refunded sale's `event_id` as `sale_event_id`) and [`/track/cancellation`](/api-reference-v2/api-admin/tracking-api/cancellation).
@@ -774,92 +774,132 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
       Send one test event and log the raw request before you map fields: payload layouts depend on the provider's settings and SDK version.
     </Note>
 
-    A minimal backend handler for an AppsFlyer Push API POST. Before it calls FirstPromoter, it claims the transaction ID in your database, so only one delivery of a payment sends the sale. It answers 200 when the sale was recorded, had already been sent, or the user isn't a referral; 503 while another delivery of the same payment is still being sent, so AppsFlyer retries it later; and 502 when FirstPromoter fails, after releasing the claim so a retry can send the sale:
+    A minimal backend for the AppsFlyer Push API. AppsFlyer needs an HTTP `200` within 4 seconds, or it counts the push as failed, and its [Push API documentation](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data) doesn't say that failed pushes are sent again. So the route doesn't call FirstPromoter: it checks the request, saves the sale in your database and answers `200` right away. A background worker then sends saved sales to FirstPromoter and retries failures. The transaction ID is the table's primary key, so a payment delivered twice is saved and sent once:
 
     ```javascript Node.js (Express)
+    // `db` is a PostgreSQL pool from `pg`. The short timeouts make a database outage fail fast,
+    // well inside AppsFlyer's 4 seconds. Create this table once:
+    //   CREATE TABLE fpr_sales (
+    //     transaction_id  text PRIMARY KEY,
+    //     uid             text NOT NULL,
+    //     amount          integer NOT NULL,
+    //     currency        text NOT NULL,
+    //     status          text NOT NULL DEFAULT 'pending', -- pending, completed or failed
+    //     attempts        integer NOT NULL DEFAULT 0,
+    //     next_attempt_at timestamptz NOT NULL DEFAULT now()
+    //   );
+    const db = new pg.Pool({ connectionTimeoutMillis: 2000, query_timeout: 2000 });
+    db.on('error', (err) => console.error('Idle database connection failed', err));
+
     app.post('/webhooks/appsflyer', express.json(), async (req, res) => {
-      // Header name and value are the ones you set as the Push API authentication token.
-      // Fail closed: reject everything if the token isn't configured.
-      const expectedToken = process.env.APPSFLYER_PUSH_TOKEN;
-      if (!expectedToken || req.get('X-Push-Token') !== expectedToken) return res.sendStatus(401);
-
-      const e = req.body;
-      if (!['af_purchase', 'af_subscribe'].includes(e.event_name) || !e.customer_user_id) {
-        return res.sendStatus(200); // not a purchase, or user not identified
-      }
-
-      let values = e.event_value || {};
-      if (typeof values === 'string') {
-        try {
-          values = JSON.parse(values);
-        } catch {
-          return res.sendStatus(400);
-        }
-      }
-      if (!values.af_order_id) return res.sendStatus(200); // no transaction ID: can't deduplicate, skip
-
-      // Revenue and currency are top-level Push API fields; fall back to the event's own values
-      const currency = String(e.event_revenue_currency || values.af_currency || '').toUpperCase();
-      const revenue = Number(e.event_revenue ?? values.af_revenue);
-      if (!currency || !Number.isFinite(revenue)) return res.sendStatus(400);
-
-      // FirstPromoter wants cents, except for zero-decimal currencies, which are sent as whole values
-      const ZERO_DECIMAL = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
-      const amount = ZERO_DECIMAL.includes(currency) ? Math.round(revenue) : Math.round(revenue * 100);
-
-      // Required: claim the transaction ID before calling FirstPromoter. FirstPromoter's 409 only
-      // catches a retry that arrives after the first sale is saved; two deliveries at the same time
-      // can both be recorded. `db` is a PostgreSQL pool (for example from `pg`), with this table:
-      //   CREATE TABLE fpr_sales (transaction_id text PRIMARY KEY, status text NOT NULL,
-      //                           claimed_at timestamptz NOT NULL DEFAULT now());
-      // The primary key lets only one delivery claim an ID. A claim left by a crashed request
-      // can be taken over after 5 minutes.
-      const orderId = String(values.af_order_id);
-      const claim = await db.query(
-        `INSERT INTO fpr_sales (transaction_id, status) VALUES ($1, 'in_progress')
-         ON CONFLICT (transaction_id) DO UPDATE SET claimed_at = now()
-           WHERE fpr_sales.status = 'in_progress' AND fpr_sales.claimed_at < now() - interval '5 minutes'
-         RETURNING transaction_id`,
-        [orderId]
-      );
-      if (claim.rowCount === 0) {
-        const { rows } = await db.query('SELECT status FROM fpr_sales WHERE transaction_id = $1', [orderId]);
-        if (rows[0]?.status === 'completed') return res.sendStatus(200); // already sent: don't call again
-        return res.sendStatus(503); // another delivery is sending it: let AppsFlyer retry later
-      }
-      const release = () => db.query('DELETE FROM fpr_sales WHERE transaction_id = $1', [orderId]);
-
-      let response;
       try {
-        response = await fetch('https://api.firstpromoter.com/api/v2/track/sale', {
-          signal: AbortSignal.timeout(30_000), // finish well before a claim can be taken over
-          method: 'POST',
-          headers: {
-            'Account-ID': process.env.FP_ACCOUNT_ID,
-            Authorization: `Bearer ${process.env.FP_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ uid: e.customer_user_id, event_id: values.af_order_id, amount, currency }),
-        });
-      } catch (err) {
-        console.error('FirstPromoter unreachable', err);
-        await release();
-        return res.sendStatus(502);
-      }
+        // Header name and value are the ones you set as the Push API authentication token.
+        // Fail closed: reject everything if the token isn't configured.
+        const expectedToken = process.env.APPSFLYER_PUSH_TOKEN;
+        if (!expectedToken || req.get('X-Push-Token') !== expectedToken) return res.sendStatus(401);
 
-      // 404: the user isn't a referral. 409: a sale with this event_id is already saved
-      // (a retry after the first sale). Both are final, so mark the payment done and acknowledge.
-      if (response.ok || response.status === 404 || response.status === 409) {
-        await db.query("UPDATE fpr_sales SET status = 'completed' WHERE transaction_id = $1", [orderId]);
+        const e = req.body;
+        if (!['af_purchase', 'af_subscribe'].includes(e.event_name) || !e.customer_user_id) {
+          return res.sendStatus(200); // not a purchase, or user not identified
+        }
+
+        let values = e.event_value || {};
+        if (typeof values === 'string') {
+          try {
+            values = JSON.parse(values);
+          } catch {
+            return res.sendStatus(400);
+          }
+        }
+        if (!values.af_order_id) return res.sendStatus(200); // no transaction ID: can't deduplicate, skip
+
+        // Revenue and currency are top-level Push API fields; fall back to the event's own values
+        const currency = String(e.event_revenue_currency || values.af_currency || '').toUpperCase();
+        const revenue = Number(e.event_revenue ?? values.af_revenue);
+        if (!currency || !Number.isFinite(revenue)) return res.sendStatus(400);
+
+        // FirstPromoter wants cents, except for zero-decimal currencies, which are sent as whole values
+        const ZERO_DECIMAL = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
+        const amount = ZERO_DECIMAL.includes(currency) ? Math.round(revenue) : Math.round(revenue * 100);
+
+        // Save the sale and answer at once. Another delivery of the same payment hits the
+        // primary key and is skipped, so FirstPromoter gets each payment once.
+        await db.query(
+          `INSERT INTO fpr_sales (transaction_id, uid, amount, currency) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (transaction_id) DO NOTHING`,
+          [String(values.af_order_id), String(e.customer_user_id), amount, currency]
+        );
         return res.sendStatus(200);
+      } catch (err) {
+        console.error('Could not save the AppsFlyer push', err);
+        return res.sendStatus(500); // AppsFlyer counts this push as failed: see "Catch missing pushes" below
       }
-
-      // Any other error: release the claim so a later retry can send the sale, and report the failure.
-      console.error('FirstPromoter error', response.status, await response.text());
-      await release();
-      return res.sendStatus(502);
     });
+
+    // Background worker: sends saved sales to FirstPromoter and retries failures.
+    // FOR UPDATE SKIP LOCKED keeps a row locked until its result is saved, so several workers
+    // can run at once without sending the same sale twice.
+    const MAX_ATTEMPTS = 10;
+
+    async function sendPendingSales() {
+      const client = await db.connect();
+      try {
+        for (;;) {
+          await client.query('BEGIN');
+          const { rows: [sale] } = await client.query(
+            `SELECT * FROM fpr_sales WHERE status = 'pending' AND next_attempt_at <= now()
+             ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED`
+          );
+          if (!sale) return await client.query('COMMIT');
+
+          let done = false;
+          try {
+            const response = await fetch('https://api.firstpromoter.com/api/v2/track/sale', {
+              signal: AbortSignal.timeout(30_000), // the worker isn't bound by AppsFlyer's 4 seconds
+              method: 'POST',
+              headers: {
+                'Account-ID': process.env.FP_ACCOUNT_ID,
+                Authorization: `Bearer ${process.env.FP_API_KEY}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ uid: sale.uid, event_id: sale.transaction_id, amount: sale.amount, currency: sale.currency }),
+            });
+            // 2xx: recorded. 404: the user isn't a referral. 409: a sale with this event_id
+            // is already saved, for example by a try that timed out here. All three are final.
+            done = response.ok || response.status === 404 || response.status === 409;
+            if (!done) console.error('FirstPromoter error', response.status, await response.text());
+          } catch (err) {
+            console.error('FirstPromoter unreachable', err);
+          }
+
+          if (done) {
+            await client.query("UPDATE fpr_sales SET status = 'completed' WHERE transaction_id = $1", [sale.transaction_id]);
+          } else if (sale.attempts + 1 >= MAX_ATTEMPTS) {
+            await client.query("UPDATE fpr_sales SET status = 'failed', attempts = attempts + 1 WHERE transaction_id = $1", [sale.transaction_id]);
+            console.error('Gave up sending sale, follow up by hand:', sale.transaction_id);
+          } else {
+            // Try again after 2, 4, 8 … minutes.
+            await client.query(
+              `UPDATE fpr_sales SET attempts = attempts + 1,
+                 next_attempt_at = now() + interval '1 minute' * power(2, attempts + 1)
+               WHERE transaction_id = $1`,
+              [sale.transaction_id]
+            );
+          }
+          await client.query('COMMIT');
+        }
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
+
+    setInterval(() => sendPendingSales().catch((err) => console.error('Sale worker failed', err)), 15_000);
     ```
+
+    **Catch missing pushes.** A push that your endpoint didn't save (your server was down, slow or answered with an error) doesn't reach your database, and AppsFlyer doesn't document sending it again. Once a day, compare your purchase events in AppsFlyer's raw-data reports (in the dashboard or through the [Pull API](https://support.appsflyer.com/hc/en-us/articles/360007530258-Pull-API-raw-data)) or your store or billing records with the `fpr_sales` table. Insert any missing payment as a `pending` row, and the worker sends it. Check rows with status `failed` too: after fixing the cause, set them back to `pending` with `attempts = 0`.
   </Tab>
 </Tabs>
 
@@ -892,10 +932,10 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
     Sign up in the app and confirm your backend sent `ref_id`. The referral should appear in FirstPromoter under the affiliate.
   </Step>
   <Step title="Test a purchase">
-    Make a sandbox purchase and confirm one sale (not two) appears for the referral. Retry the same webhook: your handler should answer `200` without calling FirstPromoter again, and the sale should still appear once.
+    Make a sandbox purchase. The webhook should answer `200` within a second, and after the worker's next run one sale (not two) should appear for the referral and the `fpr_sales` row should be `completed`. Send the same webhook again: it should answer `200`, FirstPromoter shouldn't be called again, and the sale should still appear once.
   </Step>
-  <Step title="Test two deliveries at the same time">
-    Send the same webhook twice in parallel, for example two `curl` requests started together. Your backend should call FirstPromoter once: one request gets `200`, the other `503`. Send it again after both finish: you should get `200`, and the sale should still appear once.
+  <Step title="Test duplicates and failures">
+    Send the same webhook twice in parallel, for example two `curl` requests started together: both should get `200`, `fpr_sales` should have one row, and FirstPromoter should get one sale. Then make FirstPromoter calls fail, for example with a wrong `FP_API_KEY`, and send a new purchase: the row should stay `pending` and its `attempts` should go up. Restore the key: the next try should record the sale once.
   </Step>
 </Steps>
 
@@ -906,7 +946,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 | It works when installed but not after a fresh install | The device wasn't reset between tests, too much time passed between click and open, or iOS couldn't match the install. Re-test with a registered test device. |
 | `/track/signup` returns 404 | No promoter has this referral ID: check that `ref_id` matches the affiliate's referral ID exactly (no extra spaces or URL encoding), and that the affiliate isn't blocked from tracking. |
 | `/track/sale` returns 404 | No referred lead matches the `uid` or `email`: the user wasn't referred, the signup used a different identifier, or the promoter is banned. |
-| Sales are counted twice | `event_id` changes between retries (use the store transaction ID), or two deliveries of the same payment arrived at the same time and your backend didn't claim the transaction ID before calling FirstPromoter. |
+| Sales are counted twice | `event_id` changes between deliveries (use the store transaction ID), or your backend sends sales without first saving each transaction ID under a unique key, so two deliveries of the same payment both reach FirstPromoter. |
 | Sale amounts are 100 times too small or too large | `amount` must be in cents, except for zero-decimal currencies. |
 
 ---
