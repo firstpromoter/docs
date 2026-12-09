@@ -111,45 +111,189 @@ You need a phone that **doesn't** have your app installed. Delete it first if ne
 
 # Part 2: Developer guide
 
-The pattern is the same for every provider: put the FirstPromoter referral ID into the provider link as custom data, read it back from the provider's SDK when the app opens, then report it from your backend with the Tracking API. This section uses Branch as the worked example and then covers AppsFlyer and Adjust.
+The pattern is the same for every provider: put the FirstPromoter referral ID into the provider link as custom data, read it back from the provider's SDK when the app opens, then report it from your backend with the Tracking API. The sections below set up Branch, AppsFlyer and Adjust in turn, followed by the signup and purchase calls, which are the same for all three.
+
+<Note>
+  FirstPromoter doesn't receive data from Branch, AppsFlyer or Adjust directly. Your app reads the referral ID from the provider's SDK and sends it to **your backend**, and your backend calls FirstPromoter. Other providers work the same way: a link that carries custom data, an SDK callback that returns it on first open, and the same two Tracking API calls.
+</Note>
+
+## How it works end to end
+
+```mermaid
+flowchart TD
+    A["Affiliate shares their Branch / AppsFlyer / Adjust link<br/>(carries ref ID joe13)"] --> B{"App installed?"}
+    A -. "Desktop click" .-> W["Affiliate's FirstPromoter link<br/>yourapp.com/?fpr=joe13, tracked by fpr.js"]
+    B -- "No" --> C["App Store / Play Store"]
+    C --> D["User installs and opens the app"]
+    B -- "Yes" --> E["Link opens the app directly"]
+    D --> F["Provider SDK returns the link data<br/>(ref ID joe13)"]
+    E --> F
+    F --> G["App stores the ref ID until signup"]
+    G --> H["User signs up: app sends the ref ID to your backend"]
+    H --> I["Your backend: POST /api/v2/track/signup with ref_id"]
+    I --> J["FirstPromoter credits the referral to the affiliate"]
+    K["Each later payment"] --> L["Your backend: POST /api/v2/track/sale with uid"]
+    L --> J
+```
 
 | Step | What happens |
 |---|---|
-| 1 | The affiliate's FirstPromoter referral ID is stored as custom data on a provider link |
-| 2 | The affiliate shares the **provider link** instead of the plain FirstPromoter link |
-| 3 | App not installed: the provider redirects to the App Store or Google Play |
-| 4 | First open after install: the provider SDK returns the link's custom data |
-| 5 | App already installed: the link opens the app directly with the same custom data |
-| 6 | The app sends the referral ID to your backend, which reports it to FirstPromoter |
+| 1 | You create a **provider link** for each affiliate that carries their FirstPromoter referral ID (`ref_id`) as custom link data. |
+| 2 | The affiliate shares the provider link. On desktop it falls back to their normal FirstPromoter referral link, so web tracking with `fpr.js` keeps working. |
+| 3 | App not installed: the provider sends the user to the store. After the install, the provider's SDK matches the first open to the click and returns the link data (deferred deep link). |
+| 4 | App installed: the link opens the app directly and the SDK returns the same link data. |
+| 5 | Your app stores the `ref_id` and sends it to your backend when the user signs up. |
+| 6 | Your backend calls `/track/signup` with the `ref_id`, then `/track/sale` for every payment. |
 
-## Step 1: Create a provider link carrying the referral ID
+Your app reads the same key in both cases (installed or not), so you don't need separate logic for deferred links.
 
-With Branch, create a link for each affiliate with the referral ID as custom data. Set their normal FirstPromoter link as the desktop and fallback URL so anyone opening it on a computer still lands on your site and is tracked by `fpr.js`:
+---
 
-```sh
+## Before you start
+
+- Your FirstPromoter **API key** and **Account ID**, from **Settings → Integrations → API integration**. Keep the key on your backend.
+- The referral ID of each affiliate. It's the value after `?fpr=` in their referral link. The [Promoters API](/api-reference-v2/api-admin/promoters/get-promoter-details) returns it as `ref_token` (and the full link as `ref_link`) for each of the promoter's campaigns.
+- A Branch, AppsFlyer or Adjust account with your iOS and Android apps added, and its SDK installed in your app.
+- Universal Links (iOS) and App Links (Android) set up for the provider's link domain. All three providers generate the `apple-app-site-association` and `assetlinks.json` files for you when you enter your bundle ID, Team ID and SHA-256 certificate fingerprints in their dashboard.
+
+<Tip>
+  Use the **same user identifier** in all three places: the `uid` you send to FirstPromoter at signup, the provider's user ID (Branch `setIdentity`, AppsFlyer customer user ID, Adjust `user_id` event callback parameter), and your own database. That's what lets your backend link a later purchase back to the referred user.
+</Tip>
+
+---
+
+## Branch.io
+
+### 1. Set up Branch
+
+<Steps>
+  <Step title="Add your app">
+    In the Branch dashboard, open **Configuration** and enter your iOS bundle ID, Apple Team ID and App Store URL, and your Android package name, SHA-256 certificate fingerprints and Play Store URL.
+  </Step>
+  <Step title="Choose the link domain">
+    Note your default link domain (`yourapp.app.link`) or add a custom one. Add it to **Associated Domains** in Xcode (`applinks:yourapp.app.link` and `applinks:yourapp-alternate.app.link`) and to an `<intent-filter android:autoVerify="true">` in your `AndroidManifest.xml`.
+  </Step>
+  <Step title="Set the desktop fallback">
+    Set the default desktop redirect to your website. Each affiliate link below overrides it with their FirstPromoter referral link.
+  </Step>
+  <Step title="Install the SDK">
+    Add your Branch key (`key_live_…`, and `key_test_…` for testing) to the app as described in Branch's SDK guide for your platform.
+  </Step>
+</Steps>
+
+<Tip>
+  For screenshots of these dashboard screens (app settings, redirects, Universal Links), see Branch's [Basic Link Configuration](https://help.branch.io/account-hub/basic-link-configuration) guide.
+</Tip>
+
+### 2. Create a Branch link for each affiliate
+
+Store the referral ID under a custom key, `fpr_ref_id` in this guide, and use the affiliate's FirstPromoter link as the desktop URL (`$desktop_url`).
+
+<CodeGroup>
+
+```sh Branch API (recommended)
 curl -X POST https://api2.branch.io/v1/url \
   -H 'Content-Type: application/json' \
   -d '{
     "branch_key": "key_live_YOUR_BRANCH_KEY",
     "channel": "affiliate",
     "feature": "referral",
+    "campaign": "firstpromoter",
     "data": {
       "fpr_ref_id": "joe13",
-      "$desktop_url": "https://yourapp.com/?fpr=joe13",
-      "$fallback_url": "https://yourapp.com/?fpr=joe13"
+      "$desktop_url": "https://yourapp.com/?fpr=joe13"
     }
   }'
 ```
 
-Share the resulting `https://yourapp.app.link/...` URL as the affiliate's app link.
+```text Long link (no API call)
+https://yourapp.app.link/?fpr_ref_id=joe13&~channel=affiliate&~feature=referral&$desktop_url=https%3A%2F%2Fyourapp.com%2F%3Ffpr%3Djoe13
+```
+
+</CodeGroup>
+
+Don't set `$fallback_url` on these links. Branch uses it ahead of the App Store and Play Store URLs from your Branch settings, so people without the app would land on your website instead of the store and the install wouldn't be matched. Without it, phones go to the store and desktop clicks go to `$desktop_url`.
+
+The API returns a short link such as `https://yourapp.app.link/AbC123`. Show it to the affiliate as their mobile referral link, next to or instead of the plain FirstPromoter link.
 
 <Tip>
-  To automate this, have your backend create the provider link whenever a new affiliate joins (for example from a FirstPromoter [webhook](/webhooks-v2/overview) or the [Promoters API](/api-reference-v2/api-admin)), then share it with the affiliate.
+  Automate this: when a promoter is created (you can listen for the `promoter.created` [webhook](/webhooks-v2/event-types)), read their `ref_token` from the [Promoters API](/api-reference-v2/api-admin/promoters/get-promoter-details), mint the Branch link from your backend, and save it to show in your app or in the affiliate's dashboard. Long links need no API call, so you can also build them on the fly.
 </Tip>
 
-## Step 2: Read the referral ID in the app
+### 3. Read the referral ID in your app
+
+Branch returns the link data in its session callback. `+clicked_branch_link` is `true` when a Branch link started the session, and `+is_first_session` is `true` on the first open after an install.
 
 <CodeGroup>
+
+```swift iOS (Swift)
+// AppDelegate.swift
+import BranchSDK
+
+func application(_ application: UIApplication,
+                 didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    Branch.getInstance().initSession(launchOptions: launchOptions) { params, error in
+        guard error == nil,
+              params?["+clicked_branch_link"] as? Bool == true,
+              let refId = params?["fpr_ref_id"] as? String else { return }
+        UserDefaults.standard.set(refId, forKey: "fpr_ref_id")
+    }
+    return true
+}
+
+// Pass Universal Links and URL schemes to Branch
+func application(_ application: UIApplication, continue userActivity: NSUserActivity,
+                 restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+    return Branch.getInstance().continue(userActivity)
+}
+
+func application(_ app: UIApplication, open url: URL,
+                 options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+    return Branch.getInstance().application(app, open: url, options: options)
+}
+// With a SceneDelegate, forward to BranchScene.shared() instead.
+```
+
+```kotlin Android (Kotlin)
+// Launcher Activity (launchMode="singleTask")
+private val branchCallback = Branch.BranchReferralInitListener { params, error ->
+    if (error == null && params?.optBoolean("+clicked_branch_link") == true) {
+        val refId = params.optString("fpr_ref_id")
+        if (refId.isNotEmpty()) {
+            getSharedPreferences("fpr", MODE_PRIVATE).edit()
+                .putString("fpr_ref_id", refId)
+                .apply()
+        }
+    }
+}
+
+override fun onStart() {
+    super.onStart()
+    Branch.sessionBuilder(this).withCallback(branchCallback).withData(intent?.data).init()
+}
+
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.getBooleanExtra("branch_force_new_session", false)) {
+        Branch.sessionBuilder(this).withCallback(branchCallback).reInit()
+    }
+}
+```
+
+```javascript React Native (react-native-branch)
+import branch from 'react-native-branch';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Subscribe once, as early as possible (e.g. in App.js)
+const unsubscribe = branch.subscribe({
+  onOpenComplete: ({ error, params }) => {
+    if (error || !params?.['+clicked_branch_link']) return;
+    const refId = params.fpr_ref_id;
+    if (refId) AsyncStorage.setItem('fpr_ref_id', refId);
+  },
+});
+```
 
 ```dart Flutter (flutter_branch_sdk)
 import 'package:flutter_branch_sdk/flutter_branch_sdk.dart';
@@ -157,60 +301,404 @@ import 'package:flutter_branch_sdk/flutter_branch_sdk.dart';
 Future<void> initBranch() async {
   await FlutterBranchSdk.init(enableLogging: true);
 
-  FlutterBranchSdk.listSession().listen((data) {
+  FlutterBranchSdk.listSession().listen((data) async {
     if (data['+clicked_branch_link'] == true) {
       final refId = data['fpr_ref_id'] as String?;
-      if (refId != null) storeReferralId(refId);
+      if (refId != null) await storeReferralId(refId);
+    } else if (data['+is_first_session'] == true) {
+      // On iOS the first session can arrive without the click; read it explicitly.
+      final first = await FlutterBranchSdk.getFirstReferringParams();
+      final refId = first['fpr_ref_id'] as String?;
+      if (refId != null) await storeReferralId(refId);
     }
   });
 }
 ```
 
-```swift iOS (Branch native SDK)
-// AppDelegate.swift: application(_:didFinishLaunchingWithOptions:)
-Branch.getInstance().initSession(launchOptions: launchOptions) { (params, error) in
-    if let refId = params?["fpr_ref_id"] as? String {
+</CodeGroup>
+
+After signup or login, call Branch's `setIdentity` with your user ID (`uid`), not an email address. You need it to match Branch purchase webhooks to users in [Purchases and subscriptions](#purchases-and-subscriptions).
+
+---
+
+## AppsFlyer
+
+### 1. Set up AppsFlyer OneLink
+
+<Steps>
+  <Step title="Add your apps">
+    Add your iOS and Android apps in AppsFlyer and install the AppsFlyer SDK with your dev key.
+  </Step>
+  <Step title="Create a OneLink template">
+    Create a OneLink template for the apps, choose its subdomain (`yourapp.onelink.me`), and turn on deep linking with Universal Links (enter your Team ID and bundle ID) and App Links (enter your package name and SHA-256 fingerprints).
+  </Step>
+  <Step title="Configure the app">
+    Add `applinks:yourapp.onelink.me` to **Associated Domains** in Xcode and an `<intent-filter android:autoVerify="true">` for `yourapp.onelink.me` with the template's path prefix to `AndroidManifest.xml`.
+  </Step>
+</Steps>
+
+<Tip>
+  For screenshots of the OneLink template setup, see AppsFlyer's [Create a OneLink template](https://support.appsflyer.com/hc/en-us/articles/207032246-Create-a-OneLink-template) guide.
+</Tip>
+
+### 2. Create a OneLink for each affiliate
+
+Put the referral ID in `deep_link_sub1` and use `af_web_dp` to send desktop clicks to the affiliate's FirstPromoter link. `pid` (media source) and `c` (campaign) control how the click shows up in AppsFlyer reports.
+
+```text
+https://yourapp.onelink.me/AbCd?pid=firstpromoter&c=affiliates&deep_link_value=referral&deep_link_sub1=joe13&af_web_dp=https%3A%2F%2Fyourapp.com%2F%3Ffpr%3Djoe13
+```
+
+<Note>
+  For new installs, UDL only returns `deep_link_value` and `deep_link_sub1` to `deep_link_sub10`. Other parameters such as `af_sub1` come back empty, so don't store the referral ID there. This guide keeps `deep_link_value` for in-app routing (`referral`) and puts the referral ID in `deep_link_sub1`.
+</Note>
+
+<Warning>
+  OneLink parameter values can't contain `; * ! @ # ? $ ^ : & ~ = + ' > < / { } % ( )` and the whole URL must stay under 2,000 characters. FirstPromoter referral IDs made of letters, numbers, `-` and `_` are safe; check custom referral IDs before you build links with them.
+</Warning>
+
+You can also create these links with AppsFlyer's OneLink API from your backend, the same way as the Branch example above.
+
+### 3. Read the referral ID in your app
+
+Use AppsFlyer's **Unified Deep Linking** (UDL) callback. It fires for both direct and deferred deep links and returns the link parameters. **Register it before the SDK starts**: registering later can lose the deferred deep link on that install.
+
+<Note>
+  These samples use AppsFlyer SDK **version 7** (native iOS and Android, and the React Native and Flutter plugins). In version 7 you initialize the SDK, register a **session-ready listener**, and call `start()` inside that listener. Version 6 set the dev key as a property and called `start()` directly (`initSdk` and `onDeepLink`/`onDeepLinking` in the plugins); see AppsFlyer's migration guide for your platform if you're still on version 6.
+</Note>
+
+<CodeGroup>
+
+```swift iOS (Swift, SDK 7)
+// AppDelegate.swift
+import AppsFlyerLib
+
+func application(_ application: UIApplication,
+                 didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    let appsflyer = AppsFlyerLib.shared()
+    appsflyer.initialize(devKey: "YOUR_DEV_KEY", appId: "123456789")
+    appsflyer.deepLinkDelegate = self
+    appsflyer.handleLaunchOptions(launchOptions) // needed for Universal Links
+
+    appsflyer.registerSessionReadyListener {
+        // Set the customer user ID here if the user is already signed in
+        AppsFlyerLib.shared().start()
+    }
+    return true
+}
+
+// Forward Universal Links and URL scheme opens to AppsFlyer
+func application(_ application: UIApplication, continue userActivity: NSUserActivity,
+                 restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+    AppsFlyerLib.shared().continue(userActivity, restorationHandler: nil)
+    return true
+}
+
+func application(_ app: UIApplication, open url: URL,
+                 options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+    AppsFlyerLib.shared().handleOpen(url, options: options)
+    return true
+}
+
+extension AppDelegate: AppsFlyerDeepLinkDelegate {
+    func didResolveDeepLink(_ result: DeepLinkResult) {
+        guard result.status == .found,
+              let refId = result.deepLink?.clickEvent["deep_link_sub1"] as? String else { return }
         UserDefaults.standard.set(refId, forKey: "fpr_ref_id")
+        // result.deepLink?.isDeferred is true when the app was installed from this click
     }
 }
 ```
 
-```kotlin Android (Branch native SDK)
-// In onStart() of your launcher Activity
-Branch.sessionBuilder(this).withCallback { referringParams, error ->
-    if (error == null) {
-        val refId = referringParams?.optString("fpr_ref_id")
+```kotlin Android (Kotlin, SDK 7)
+// Application.onCreate()
+val appsflyer = AppsFlyerLib.getInstance()
+appsflyer.init("YOUR_DEV_KEY", null, this)
+
+// 1. Deep link listener, before start
+appsflyer.subscribeForDeepLink { result ->
+    if (result.status == DeepLinkResult.Status.FOUND) {
+        val refId = result.deepLink?.getStringValue("deep_link_sub1")
         if (!refId.isNullOrEmpty()) {
             getSharedPreferences("fpr", MODE_PRIVATE).edit()
                 .putString("fpr_ref_id", refId)
                 .apply()
         }
+        // result.deepLink?.isDeferred is true when the app was installed from this click
     }
-}.withData(intent?.data).init()
+}
+
+// 2. Start the SDK when the session is ready
+appsflyer.registerSessionReadyListener {
+    // Set the customer user ID here if the user is already signed in
+    AppsFlyerLib.getInstance().start()
+}
 ```
 
-```javascript React Native (react-native-branch)
-import branch from 'react-native-branch';
+```javascript React Native (react-native-appsflyer 7)
+import AppsFlyer from 'react-native-appsflyer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-branch.subscribe(({ error, params }) => {
-  if (error) return;
-  if (params?.['+clicked_branch_link']) {
-    const refId = params.fpr_ref_id;
+// Call these in this order, synchronously (don't chain them on init's promise)
+
+// 1. Deep link listener, before init
+AppsFlyer.registerDeepLinkListener({
+  onDeepLinking: (res) => {
+    if (res.status !== 'FOUND') return;
+    // Android can deliver deepLink as a JSON string, iOS as an object
+    let deepLink = res.deepLink;
+    if (typeof deepLink === 'string') {
+      try {
+        deepLink = JSON.parse(deepLink);
+      } catch {
+        return; // malformed payload: ignore it
+      }
+    }
+    const refId = deepLink?.deep_link_sub1;
     if (refId) AsyncStorage.setItem('fpr_ref_id', refId);
-  }
+  },
 });
+
+// 2. Initialize (not awaited)
+AppsFlyer.init({ devKey: 'YOUR_DEV_KEY', appId: '123456789' }).catch((err) =>
+  console.error('AppsFlyer init failed', err)
+);
+
+// 3. Start the SDK when the session is ready
+AppsFlyer.registerSessionReadyListener(() => {
+  AppsFlyer.start().catch((err) => console.error('AppsFlyer start failed', err));
+});
+```
+
+```dart Flutter (appsflyer_sdk 7)
+import 'package:appsflyer_sdk/appsflyer_sdk.dart';
+
+Future<void> initAppsFlyer() async {
+  final af = AppsFlyerSdk.instance;
+
+  // 1. Deep link listener, before init
+  await af.registerDeepLinkListener(onDeepLinking: (DeepLinkResult result) async {
+    if (result.status != DeepLinkStatus.found) return;
+    final refId = result.deepLink?.getStringValue('deep_link_sub1');
+    if (refId != null) await storeReferralId(refId);
+  });
+
+  // 2. Initialize
+  await af.init(devKey: 'YOUR_DEV_KEY', appId: '123456789');
+
+  // 3. Register the session-ready listener last and start the SDK inside it
+  await af.registerSessionReadyListener(() async {
+    await af.start();
+  });
+}
 ```
 
 </CodeGroup>
 
+After signup or login, set AppsFlyer's customer user ID to your user ID (`uid`): `customerUserID` on iOS, `setCustomerUserId` on Android, React Native and Flutter. In SDK 7 it isn't kept between launches, so set it on every app start, inside the session-ready listener before `start()` when the user is already signed in.
+
+---
+
+## Adjust
+
+### 1. Set up Adjust
+
+<Steps>
+  <Step title="Add your app">
+    Add your iOS and Android apps in Adjust (AppView), install the Adjust SDK (version 5) with your app token, and set your app's URL scheme (for example `yourapp://`) in the app's platform settings.
+  </Step>
+  <Step title="Turn on Universal Links and App Links">
+    Choose your branded link domain (`yourapp.go.link`) and enter your Team ID, bundle ID, package name and SHA-256 fingerprints so Adjust can serve the verification files. Add the domain to **Associated Domains** in Xcode and to an `<intent-filter android:autoVerify="true">` in `AndroidManifest.xml`.
+  </Step>
+  <Step title="Create a link for your affiliates">
+    In Campaign Lab, create a link for the affiliate campaign and note its link token (the `adj_t` value).
+  </Step>
+</Steps>
+
+<Tip>
+  For screenshots of the link setup, see Adjust's [Manage your custom link setup](https://help.adjust.com/en/article/manage-custom-link-setup) and [Deep link generator](https://help.adjust.com/en/article/deep-link-generator) guides.
+</Tip>
+
+### 2. Create an Adjust link for each affiliate
+
+Put the referral ID **inside the deep link** (`adj_deep_link`), URL-encoded. Adjust returns that deep link to the app on first open, including for new installs, and your app reads `fpr` from it:
+
+```text
+https://yourapp.go.link?adj_t=abc123&adj_deep_link=yourapp%3A%2F%2Fref%3Ffpr%3Djoe13
+```
+
+Use Adjust's fallback and redirect [link parameters](https://help.adjust.com/en/article/link-parameters) to send desktop clicks to the affiliate's FirstPromoter link (`https://yourapp.com/?fpr=joe13`).
+
 <Note>
-  Branch returns the same `fpr_ref_id` whether the app was already installed or has just been installed, so you don't need separate logic for the two cases.
+  Use the `adj_` prefixed parameters (`adj_t`, `adj_deep_link`) on `go.link` domains. Custom query parameters added next to them aren't always passed through on deferred deep links, so keep the referral ID inside `adj_deep_link`.
 </Note>
 
-## Step 3: Report the referral ID to FirstPromoter
+### 3. Read the referral ID in your app
 
-From here it's identical to the direct deep-linking flow. Send the referral ID to your backend, and have your backend call the Tracking API:
+Adjust gives you the deep link in two places: the **deferred deep link callback** on the first open after an install, and your normal deep link handler when the app is already installed. For direct opens, pass the link to Adjust's resolve method (`processAndResolve` in Swift, `processAndResolveDeeplink` on the other platforms); the resolved link can be your `yourapp://ref?fpr=joe13` deep link or a `go.link` URL that wraps it, so the helpers below also look inside `adj_deep_link`.
+
+<CodeGroup>
+
+```swift iOS (Swift, SDK 5)
+// AppDelegate.swift
+import AdjustSdk
+
+func application(_ application: UIApplication,
+                 didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    let config = ADJConfig(appToken: "YOUR_APP_TOKEN", environment: ADJEnvironmentProduction)
+    config?.delegate = self
+    Adjust.initSdk(config)
+    return true
+}
+
+// App already installed: Universal Link opens the app
+func application(_ application: UIApplication, continue userActivity: NSUserActivity,
+                 restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+    guard let url = userActivity.webpageURL, let deeplink = ADJDeeplink(deeplink: url) else { return false }
+    Adjust.processAndResolve(deeplink) { resolved in saveRefId(from: resolved) } // resolved: String?
+    return true
+}
+
+extension AppDelegate: AdjustDelegate {
+    // New install: deferred deep link on first open
+    func adjustDeferredDeeplinkReceived(_ deeplink: URL?) -> Bool {
+        saveRefId(from: deeplink?.absoluteString)
+        return false // don't let the SDK open the link
+    }
+}
+
+func refId(in link: String?) -> String? {
+    guard let link, let items = URLComponents(string: link)?.queryItems else { return nil }
+    if let fpr = items.first(where: { $0.name == "fpr" })?.value { return fpr }
+    return refId(in: items.first(where: { $0.name == "adj_deep_link" })?.value)
+}
+
+func saveRefId(from link: String?) {
+    if let ref = refId(in: link) { UserDefaults.standard.set(ref, forKey: "fpr_ref_id") }
+}
+```
+
+```kotlin Android (Kotlin, SDK 5)
+// Application.onCreate(): new install, deferred deep link on first open
+val config = AdjustConfig(this, "YOUR_APP_TOKEN", AdjustConfig.ENVIRONMENT_PRODUCTION)
+config.setOnDeferredDeeplinkResponseListener { deeplink ->
+    saveRefId(this, deeplink?.toString())
+    false // don't let the SDK open the link
+}
+Adjust.initSdk(config)
+
+// Launcher Activity: app already installed, link opens the app
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    handleAdjustLink(intent)
+}
+
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    handleAdjustLink(intent)
+}
+
+private fun handleAdjustLink(intent: Intent?) {
+    val uri = intent?.data ?: return
+    Adjust.processAndResolveDeeplink(AdjustDeeplink(uri), this) { resolved ->
+        saveRefId(this, resolved)
+    }
+}
+
+fun refId(link: String?): String? {
+    if (link.isNullOrEmpty()) return null
+    val uri = Uri.parse(link)
+    return uri.getQueryParameter("fpr") ?: refId(uri.getQueryParameter("adj_deep_link"))
+}
+
+fun saveRefId(context: Context, link: String?) {
+    val ref = refId(link) ?: return
+    context.getSharedPreferences("fpr", Context.MODE_PRIVATE).edit()
+        .putString("fpr_ref_id", ref)
+        .apply()
+}
+```
+
+```javascript React Native (react-native-adjust 5)
+import { Linking } from 'react-native';
+import { Adjust, AdjustConfig, AdjustDeeplink } from 'react-native-adjust';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+function refId(link) {
+  if (!link) return null;
+  try {
+    const params = new URL(link).searchParams;
+    return params.get('fpr') ?? refId(params.get('adj_deep_link'));
+  } catch {
+    return null;
+  }
+}
+
+function saveRefId(link) {
+  const ref = refId(link);
+  if (ref) AsyncStorage.setItem('fpr_ref_id', ref);
+}
+
+// New install: deferred deep link on first open
+const config = new AdjustConfig('YOUR_APP_TOKEN', AdjustConfig.EnvironmentProduction);
+config.setDeferredDeeplinkCallback((e) => saveRefId(e.deeplink));
+config.disableDeferredDeeplinkOpening();
+Adjust.initSdk(config);
+
+// App already installed: link opens the app
+const handleUrl = (url) => {
+  if (url) Adjust.processAndResolveDeeplink(new AdjustDeeplink(url), saveRefId);
+};
+Linking.getInitialURL().then(handleUrl);
+Linking.addEventListener('url', ({ url }) => handleUrl(url));
+```
+
+```dart Flutter (adjust_sdk 5)
+import 'package:adjust_sdk/adjust.dart';
+import 'package:adjust_sdk/adjust_config.dart';
+import 'package:adjust_sdk/adjust_deeplink.dart';
+
+String? refId(String? link) {
+  final uri = link == null ? null : Uri.tryParse(link);
+  if (uri == null) return null;
+  return uri.queryParameters['fpr'] ?? refId(uri.queryParameters['adj_deep_link']);
+}
+
+Future<void> saveRefId(String? link) async {
+  final ref = refId(link);
+  if (ref != null) await storeReferralId(ref);
+}
+
+void initAdjust() {
+  final config = AdjustConfig('YOUR_APP_TOKEN', AdjustEnvironment.production);
+
+  // New install: deferred deep link on first open
+  config.deferredDeeplinkCallback = (String? deeplink) => saveRefId(deeplink);
+  config.isDeferredDeeplinkOpeningEnabled = false;
+
+  // App already installed: link opens the app (adjust_sdk 5.6.0 or later)
+  config.directDeeplinkCallback = (String? incomingLink) async {
+    if (incomingLink == null) return;
+    final resolved = await Adjust.processAndResolveDeeplink(AdjustDeeplink(incomingLink));
+    await saveRefId(resolved);
+  };
+
+  Adjust.initSdk(config);
+}
+```
+
+</CodeGroup>
+
+Use the sandbox environment (`ADJEnvironmentSandbox`, `ENVIRONMENT_SANDBOX`, `EnvironmentSandbox`, `AdjustEnvironment.sandbox`) while testing. When the user makes a purchase, add your user ID (`uid`) to the purchase event as a `user_id` callback parameter, as shown in [Purchases and subscriptions](#purchases-and-subscriptions).
+
+---
+
+## Report the signup to FirstPromoter
+
+From here on the flow is the same for every provider and for [direct deep linking](/guides/mobile-deep-linking#step-3-report-the-referral-to-firstpromoter).
+
+1. When the user signs up, the app sends the stored `fpr_ref_id` to your backend with the signup request.
+2. Your backend calls the Tracking API:
 
 ```sh
 curl --request POST \
@@ -220,30 +708,299 @@ curl --request POST \
   --header 'Content-Type: application/json' \
   --data '{
     "email": "customer@email.com",
-    "uid": "cus_12345",
+    "uid": "usr_12345",
     "ref_id": "joe13"
 }'
 ```
 
+3. The app clears the stored referral ID after a successful signup.
+
 <Warning>
-  Keep your FirstPromoter API key on your backend. Never call this endpoint from the mobile app. For the sales call and the full parameter list, see [Track Referrals in Your Mobile App, Step 3](/guides/mobile-deep-linking#step-3-report-the-referral-to-firstpromoter).
+  Never call the Tracking API from the mobile app. The API key can create signups and sales on your account, and anyone can extract it from an app binary.
 </Warning>
 
-## Using AppsFlyer instead
+See the [Leads & Sign-ups API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups) for all parameters.
 
-Use AppsFlyer's **OneLink** with **Unified Deep Linking (UDL)**, its recommended way to handle both new and existing installs through one callback.
+---
 
-1. **Create a OneLink per affiliate** and put the FirstPromoter referral ID in `deep_link_value`, or in `deep_link_sub1` if you already use `deep_link_value` for in-app routing. For example: `https://yourapp.onelink.me/AbCd?pid=affiliate&deep_link_value=joe13`. Set the affiliate's FirstPromoter link as the desktop redirect.
-2. **Read it in the app** from the UDL `onDeepLinking` callback when the status is `FOUND`: `deepLink.deepLinkValue` (or `getStringValue("deep_link_sub1")` on Android).
-3. **Report it** from your backend as in Step 3.
+## Purchases and subscriptions
 
-<Note>
-  For new installs, UDL only returns `deep_link_value` and `deep_link_sub1` to `deep_link_sub10`. Other parameters such as `af_sub1` come back empty, so don't store the referral ID there. UDL also only matches new installs opened within its lookback window. See AppsFlyer's Unified Deep Linking docs for [iOS](https://dev.appsflyer.com/hc/docs/dl_ios_unified_deep_linking), [Android](https://dev.appsflyer.com/hc/docs/dl_android_unified_deep_linking) and [React Native](https://dev.appsflyer.com/hc/docs/rn_unifieddeeplink).
-</Note>
+Once the signup is tracked, FirstPromoter matches later sales to the referred user by `uid` or `email`; you don't need the `ref_id` again. Call `/track/sale` **once per payment**, including every subscription renewal, with a unique `event_id`:
 
-## Using Adjust instead
+```sh
+curl --request POST \
+  --url https://api.firstpromoter.com/api/v2/track/sale \
+  --header 'Account-ID: YOUR_ACCOUNT_ID' \
+  --header 'Authorization: Bearer YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "uid": "usr_12345",
+    "event_id": "2000000123456789",
+    "amount": 999,
+    "currency": "USD",
+    "plan": "pro_monthly"
+}'
+```
 
-Add the referral ID to your Adjust link as a `deep_link` parameter carrying the FirstPromoter value, read it in the deferred deep link callback (or from the attribution callback), and report it from your backend as in Step 3. See Adjust's deep linking documentation for the SDK calls on each platform.
+- `amount` is in cents (`999` = $9.99), except for zero-decimal currencies such as `JPY`.
+- `event_id` must be unique per payment. The store transaction ID works well. FirstPromoter answers `409 Conflict` when a sale with the same `event_id` is already saved, which covers a copy that arrives after the first sale. It doesn't cover two copies of the same sale sent at the same time: both can be recorded, with two commissions. Webhooks can be delivered more than once, sometimes in parallel, so record each transaction ID on your backend and send it to FirstPromoter only once, as the handler below does.
+- Send `currency` when it differs from your FirstPromoter default currency.
+
+For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admin/tracking-api/refund) (with the refunded sale's `event_id` as `sale_event_id`) and [`/track/cancellation`](/api-reference-v2/api-admin/tracking-api/cancellation).
+
+### Where to trigger the sale call
+
+<Tabs>
+  <Tab title="Store or billing webhooks (recommended)">
+    Call `/track/sale` when your **billing source of truth** confirms the payment: App Store Server Notifications, Google Play Real-time Developer Notifications, a subscription platform such as RevenueCat, or Stripe if you bill on the web. These report renewals, refunds and cancellations from the server side, so the money has actually been received.
+  </Tab>
+  <Tab title="Provider postbacks">
+    If your app already logs purchase events to Branch, AppsFlyer or Adjust, the provider can forward them to your backend, and your backend calls `/track/sale`. The app reports these events itself, so a forwarded event doesn't prove a payment: before calling `/track/sale`, your backend must match each transaction ID to a purchase that your server verified with the App Store Server API or the Google Play Developer API, and send the user ID, amount and currency from that verified record, not from the event. Store or billing webhooks avoid this step.
+
+    **AppsFlyer Push API.** In AppsFlyer, open **Export → API Access**, go to the **Push API** section, and add an endpoint on your backend. Select the in-app events to send, such as `af_purchase` and `af_subscribe`. Log those events with `af_revenue`, `af_currency` and `af_order_id` (the store transaction ID). AppsFlyer doesn't sign Push API requests: set a Push API authentication token (sent as a custom header) or allowlist AppsFlyer's IP addresses, and reject other requests.
+
+    **Branch webhooks.** In Branch, open **Data Feeds → Webhooks → Add New Webhook**, enter your backend URL, and filter on your purchase events, such as `PURCHASE` and `SUBSCRIBE`. Log them with revenue, currency and the transaction ID, and call `setIdentity` so the webhook carries your user ID. Branch doesn't sign webhooks either: add a secret header in the webhook's filters or allowlist Branch's IP addresses.
+
+    **Adjust server callbacks.** In Adjust, open your app's **Server callbacks** and add a callback for your purchase event, for example `https://api.yourapp.com/webhooks/adjust?event={event_name}&revenue={revenue_float}&currency={currency}`. In the app, track the purchase event with `setRevenue`, and add two callback parameters to it: `addCallbackParameter("user_id", uid)` and `addCallbackParameter("transaction_id", storeTransactionId)` (on iOS: `addCallbackParameter("user_id", value: uid)`). Adjust [appends an event's callback parameters](https://dev.adjust.com/en/sdk/ios/features/events) to your callback URL as query parameters, so the request arrives as `…&currency=USD&user_id=usr_12345&transaction_id=2000000123456789`; you don't add placeholders for them. Adjust doesn't sign callbacks: allowlist Adjust's IP addresses or include a secret in the callback URL.
+
+    | FirstPromoter field | AppsFlyer Push API field | Branch webhook field | Adjust server callback |
+    |---|---|---|---|
+    | `uid` | `customer_user_id` | `user_data.developer_identity` | `user_id` event callback parameter |
+    | `event_id` | `af_order_id` inside `event_value` | event data `transaction_id` | `transaction_id` event callback parameter |
+    | `amount` | `event_revenue` in cents (× 100), or as is for zero-decimal currencies | event data `revenue`, converted the same way | `{revenue_float}`, converted the same way |
+    | `currency` | `event_revenue_currency` | event data `currency` | `{currency}` |
+
+    <Note>
+      Send one test event and log the raw request before you map fields: payload layouts depend on the provider's settings and SDK version.
+    </Note>
+
+    A minimal backend for the AppsFlyer Push API. AppsFlyer needs an HTTP `200` within 4 seconds, or it counts the push as failed, and its [Push API documentation](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data) doesn't say that failed pushes are sent again. So the route doesn't call FirstPromoter: it checks the request, saves the sale in your database and answers `200` right away. A background worker then looks up each saved sale in your verified purchases, sends the verified values to FirstPromoter and retries failures. The transaction ID is the table's primary key, so a payment delivered twice is saved and sent once:
+
+    ```javascript Node.js (Express)
+    import pg from 'pg';
+
+    // `db` is a PostgreSQL pool from `pg`. The short timeouts make a database outage fail fast,
+    // well inside AppsFlyer's 4 seconds. Create this table once:
+    //   CREATE TABLE fpr_sales (
+    //     transaction_id  text PRIMARY KEY,
+    //     uid             text NOT NULL,
+    //     amount          integer NOT NULL,
+    //     currency        text NOT NULL,
+    //     status          text NOT NULL DEFAULT 'pending', -- pending, completed, not_referred or failed
+    //     attempts        integer NOT NULL DEFAULT 0,
+    //     next_attempt_at timestamptz NOT NULL DEFAULT now()
+    //   );
+    const db = new pg.Pool({ connectionTimeoutMillis: 2000, query_timeout: 2000 });
+    db.on('error', (err) => console.error('Idle database connection failed', err));
+
+    app.post('/webhooks/appsflyer', express.json(), async (req, res) => {
+      try {
+        // Header name and value are the ones you set as the Push API authentication token.
+        // Fail closed: reject everything if the token isn't configured.
+        const expectedToken = process.env.APPSFLYER_PUSH_TOKEN;
+        if (!expectedToken || req.get('X-Push-Token') !== expectedToken) return res.sendStatus(401);
+
+        const e = req.body;
+        if (!['af_purchase', 'af_subscribe'].includes(e.event_name) || !e.customer_user_id) {
+          return res.sendStatus(200); // not a purchase, or user not identified
+        }
+
+        let values = e.event_value || {};
+        if (typeof values === 'string') {
+          try {
+            values = JSON.parse(values);
+          } catch {
+            return res.sendStatus(400);
+          }
+        }
+        if (!values.af_order_id) return res.sendStatus(200); // no transaction ID: can't deduplicate, skip
+
+        // Revenue and currency are top-level Push API fields; fall back to the event's own values
+        const currency = String(e.event_revenue_currency || values.af_currency || '').toUpperCase();
+        const revenue = Number(e.event_revenue ?? values.af_revenue);
+        if (!currency || !Number.isFinite(revenue)) return res.sendStatus(400);
+
+        // FirstPromoter wants cents, except for zero-decimal currencies, which are sent as whole values
+        const ZERO_DECIMAL = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
+        const amount = ZERO_DECIMAL.includes(currency) ? Math.round(revenue) : Math.round(revenue * 100);
+
+        // Save the sale and answer at once. Another delivery of the same payment hits the
+        // primary key and is skipped, so FirstPromoter gets each payment once. The uid, amount
+        // and currency come from the app, so they aren't trusted: they're kept for logging only,
+        // and the worker sends the values of the verified purchase instead.
+        await db.query(
+          `INSERT INTO fpr_sales (transaction_id, uid, amount, currency) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (transaction_id) DO NOTHING`,
+          [String(values.af_order_id), String(e.customer_user_id), amount, currency]
+        );
+        return res.sendStatus(200);
+      } catch (err) {
+        console.error('Could not save the AppsFlyer push', err);
+        return res.sendStatus(500); // AppsFlyer counts this push as failed: see "Catch missing pushes" below
+      }
+    });
+
+    // REQUIRED: replace this stub before you go live. The app reports purchase events itself, so
+    // a push proves neither the payment, the buyer nor the price. Look the transaction ID up in
+    // the purchases your server verified with the App Store Server API or the Google Play
+    // Developer API. For a paid, unrefunded purchase, return { uid, amount, currency } from that
+    // record: the buyer's user ID as sent to /track/signup, and the price in FirstPromoter units
+    // (cents, or whole units for zero-decimal currencies). Return null if it isn't verified (yet).
+    // Until then, the worker sends no sales.
+    async function getVerifiedPurchase(transactionId) {
+      throw new Error('getVerifiedPurchase() is not implemented');
+    }
+
+    // Background worker: sends saved sales to FirstPromoter and retries failures.
+    // FOR UPDATE SKIP LOCKED keeps a row locked until its result is saved, so several workers
+    // can run at once without sending the same sale twice.
+    const MAX_ATTEMPTS = 10;
+    const MAX_NOT_FOUND_ATTEMPTS = 3; // 404s are retried for about 6 minutes, then the sale is not_referred
+
+    async function sendPendingSales() {
+      const client = await db.connect();
+      // The connection can drop while a FirstPromoter call is waiting: log it instead of crashing.
+      const onError = (err) => console.error('Worker database connection lost', err);
+      client.on('error', onError);
+      let failure;
+      try {
+        for (;;) {
+          await client.query('BEGIN');
+          const { rows: [sale] } = await client.query(
+            `SELECT * FROM fpr_sales WHERE status = 'pending' AND next_attempt_at <= now()
+             ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED`
+          );
+          if (!sale) return await client.query('COMMIT');
+
+          let result = 'retry';
+          try {
+            const purchase = await getVerifiedPurchase(sale.transaction_id);
+            if (!purchase) {
+              // Not verified yet (or never will be): retry later like any other failure.
+              console.error('Purchase not verified yet, not sending:', sale.transaction_id);
+            } else {
+              if (purchase.uid !== sale.uid || purchase.amount !== sale.amount || purchase.currency !== sale.currency) {
+                console.error('Pushed sale differs from the verified purchase, sending the verified values:',
+                  sale.transaction_id, { pushed: [sale.uid, sale.amount, sale.currency], verified: [purchase.uid, purchase.amount, purchase.currency] });
+              }
+              const response = await fetch('https://api.firstpromoter.com/api/v2/track/sale', {
+                signal: AbortSignal.timeout(30_000), // the worker isn't bound by AppsFlyer's 4 seconds
+                method: 'POST',
+                headers: {
+                  'Account-ID': process.env.FP_ACCOUNT_ID,
+                  Authorization: `Bearer ${process.env.FP_API_KEY}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ uid: purchase.uid, event_id: sale.transaction_id, amount: purchase.amount, currency: purchase.currency }),
+              });
+              if (response.ok || response.status === 409) {
+                // 2xx: recorded. 409: a sale with this event_id is already saved, for example
+                // by a try that timed out here. Both are final.
+                result = 'completed';
+              } else if (response.status === 404) {
+                // No referred lead with this uid yet. Its signup may still be on its way,
+                // so try a few more times before giving up.
+                if (sale.attempts + 1 >= MAX_NOT_FOUND_ATTEMPTS) result = 'not_referred';
+              } else {
+                console.error('FirstPromoter error', response.status, await response.text());
+              }
+            }
+          } catch (err) {
+            console.error('Could not send sale', sale.transaction_id, err);
+          }
+
+          if (result !== 'retry') {
+            await client.query('UPDATE fpr_sales SET status = $2, attempts = attempts + 1 WHERE transaction_id = $1', [sale.transaction_id, result]);
+          } else if (sale.attempts + 1 >= MAX_ATTEMPTS) {
+            await client.query("UPDATE fpr_sales SET status = 'failed', attempts = attempts + 1 WHERE transaction_id = $1", [sale.transaction_id]);
+            console.error('Gave up sending sale, follow up by hand:', sale.transaction_id);
+          } else {
+            // Try again after 2, 4, 8 … minutes.
+            await client.query(
+              `UPDATE fpr_sales SET attempts = attempts + 1,
+                 next_attempt_at = now() + interval '1 minute' * power(2, attempts + 1)
+               WHERE transaction_id = $1`,
+              [sale.transaction_id]
+            );
+          }
+          await client.query('COMMIT');
+        }
+      } catch (err) {
+        failure = err;
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.off('error', onError);
+        client.release(failure); // after an error, close the connection instead of reusing it
+      }
+    }
+
+    // Start a run only after the previous one has finished. While FirstPromoter is slow or down,
+    // overlapping runs would each hold a pool connection until none is left for the webhook,
+    // which would then answer 500 to every push.
+    let workerRunning = false;
+    setInterval(async () => {
+      if (workerRunning) return;
+      workerRunning = true;
+      try {
+        await sendPendingSales();
+      } catch (err) {
+        console.error('Sale worker failed', err);
+      } finally {
+        workerRunning = false;
+      }
+    }, 15_000);
+    ```
+
+    **Catch missing pushes.** A push that your endpoint didn't save (your server was down, slow or answered with an error) doesn't reach your database, and AppsFlyer doesn't document sending it again. Once a day, compare your purchase events in AppsFlyer's raw-data reports (in the dashboard or through the [Pull API](https://support.appsflyer.com/hc/en-us/articles/360007530258-Pull-API-raw-data)) or your store or billing records with the `fpr_sales` table. Insert any missing payment as a `pending` row, and the worker sends it. Check rows with status `failed` too: after fixing the cause, set them back to `pending` with `attempts = 0`. Do the same for a user's `not_referred` rows when their signup reaches FirstPromoter more than about 6 minutes after the sale was saved.
+  </Tab>
+</Tabs>
+
+---
+
+## Deferred deep linking: what to know
+
+- **The referral ID only comes back on the first open after the install.** Store it right away (`UserDefaults`, `SharedPreferences`, `AsyncStorage`, `shared_preferences`) and keep it until the user signs up, even if that's days later or after several app launches.
+- **Matching isn't guaranteed.** On Android, providers can usually match the install exactly through the Google Play Install Referrer. On iOS there's no equivalent, so providers match the click to the first open with probabilistic methods. Matching can fail if too much time passes between the click and the first open, if the user clicks on one device and installs on another, or with some privacy settings and VPNs.
+- **Clicks inside in-app browsers** (Instagram, Facebook, TikTok, some email apps) may not open the app even when it's installed. The deferred flow still works: the user goes to the store and the provider matches the first open.
+- **First touch wins.** If the app already has a stored referral ID, decide whether a newer link replaces it. FirstPromoter attributes the lead to the `ref_id` you send at signup.
+- **Desktop and web signups.** Desktop clicks go to the affiliate's FirstPromoter link through `$desktop_url`, `af_web_dp` or Adjust's fallback parameters, so signups on your website keep being tracked by `fpr.js`.
+- **Promo codes as a backup.** If affiliates also have promo codes, send the code the user entered as `promo_code` on `/track/sale` (see the [Sales API reference](/api-reference-v2/api-admin/tracking-api/sales)).
+
+---
+
+## Testing and troubleshooting checklist
+
+<Steps>
+  <Step title="Register a test device">
+    AppsFlyer: add the device under **Settings → Test Devices**, or use the "My Device ID by AppsFlyer" app. Branch: add it under **Configuration → Testing & Monitoring → Test Devices** and use **Refresh device** between tests. Adjust: build with the sandbox environment. Without this, reinstalls on the same device may not count as new installs.
+  </Step>
+  <Step title="Test the installed case">
+    With the app installed, tap the link from Notes or Messages (not by pasting it into Safari's address bar). The app should open and store `fpr_ref_id`.
+  </Step>
+  <Step title="Test the deferred case">
+    Delete the app, tap the link, and when the store opens, install your build from Xcode or Android Studio instead. On first open, check the logs: Branch should report `+is_first_session: true` with your `fpr_ref_id`; AppsFlyer should return status `FOUND` with `isDeferred` true; Adjust should call the deferred deep link callback with your `yourapp://ref?fpr=joe13` link. For Branch tests, use the test key (`Branch.setUseTestBranchKey(true)` on iOS, `io.branch.sdk.TestMode` in the Android manifest) and a link created with the test key.
+  </Step>
+  <Step title="Test the signup">
+    Sign up in the app and confirm your backend sent `ref_id`. The referral should appear in FirstPromoter under the affiliate.
+  </Step>
+  <Step title="Test a purchase">
+    Implement `getVerifiedPurchase` first. Make a sandbox purchase. The webhook should answer `200` within a second, and after the worker's next run one sale (not two) should appear for the referral and the `fpr_sales` row should be `completed`. Send the same webhook again: it should answer `200`, FirstPromoter shouldn't be called again, and the sale should still appear once.
+  </Step>
+  <Step title="Test duplicates and failures">
+    Send the same webhook twice in parallel, for example two `curl` requests started together: both should get `200`, `fpr_sales` should have one row, and FirstPromoter should get one sale. Then make FirstPromoter calls fail, for example with a wrong `FP_API_KEY`, and send a new purchase: the row should stay `pending` and its `attempts` should go up. Restore the key: the next try should record the sale once. Push a transaction ID that your server never verified: FirstPromoter shouldn't be called, and the row should stay `pending` until it becomes `failed` after 10 tries (about 17 hours). Push a verified transaction with a higher `af_revenue` or another user's `customer_user_id`: FirstPromoter should get the verified amount and user, and the mismatch should be logged. Push a purchase for a user who isn't a referral: after about 6 minutes, the row should be `not_referred`.
+  </Step>
+</Steps>
+
+| Symptom | Likely cause |
+|---|---|
+| The link opens the browser or store although the app is installed | Universal Links / App Links aren't verified: check Associated Domains, the intent filter, the bundle ID / Team ID / SHA-256 fingerprints in the provider dashboard, or the link was pasted into the address bar. |
+| The deep link callback never returns the referral ID | The listener was registered after the SDK started, or you read the wrong key: `fpr_ref_id` for Branch, `deep_link_sub1` for AppsFlyer, `fpr` inside the deep link for Adjust. |
+| It works when installed but not after a fresh install | The device wasn't reset between tests, too much time passed between click and open, or iOS couldn't match the install. Re-test with a registered test device. |
+| `/track/signup` returns 404 | No promoter has this referral ID: check that `ref_id` matches the affiliate's referral ID exactly (no extra spaces or URL encoding), and that the affiliate isn't blocked from tracking. |
+| `/track/sale` returns 404 | No referred lead matches the `uid` or `email`: the user wasn't referred, the signup used a different identifier, or the promoter is banned. |
+| Sales are counted twice | `event_id` changes between deliveries (use the store transaction ID), or your backend sends sales without first saving each transaction ID under a unique key, so two deliveries of the same payment both reach FirstPromoter. |
+| Sale amounts are 100 times too small or too large | `amount` must be in cents, except for zero-decimal currencies. |
 
 ---
 
@@ -251,4 +1008,7 @@ Add the referral ID to your Adjust link as a `deep_link` parameter carrying the 
 
 - [Track Referrals in Your Mobile App](/guides/mobile-deep-linking): the existing-install setup and the full Tracking API calls
 - [Tracking API reference](/api-reference-v2/api-admin/tracking-api/leads-and-signups)
+- Branch documentation: [Deep linking](https://help.branch.io/developers-hub/docs/creating-a-deep-link), [Webhooks](https://help.branch.io/developers-hub/docs/webhooks), [Testing](https://help.branch.io/developers-hub/docs/testing-your-branch-integration)
+- AppsFlyer documentation: Unified Deep Linking for [iOS](https://dev.appsflyer.com/hc/docs/dl_ios_unified_deep_linking), [Android](https://dev.appsflyer.com/hc/docs/dl_android_unified_deep_linking) and [React Native](https://github.com/AppsFlyerSDK/appsflyer-react-native-plugin/blob/master/Docs/RN_API.md#registerdeeplinklistener), [OneLink parameters](https://support.appsflyer.com/hc/en-us/articles/207447163-About-link-structure-and-parameters), [Push API](https://support.appsflyer.com/hc/en-us/articles/207034356-Push-API-streaming-raw-data)
+- Adjust documentation: [Deferred deep linking](https://dev.adjust.com/en/sdk/android/features/deep-links/deferred), [Link parameters](https://help.adjust.com/en/article/link-parameters), [Server callbacks](https://help.adjust.com/en/article/server-callbacks)
 - [Support](mailto:support@firstpromoter.com): contact the team if you're stuck
