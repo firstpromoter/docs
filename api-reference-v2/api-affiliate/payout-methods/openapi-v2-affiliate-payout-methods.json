@@ -61,7 +61,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized — the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
+            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
             "content": {
               "application/json": {
                 "schema": {
@@ -73,6 +73,59 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a payout method",
+        "tags": [
+          "Payout Methods"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutMethodCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created payout method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutMethod"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {}
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -109,7 +162,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized — the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
+            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
             "content": {
               "application/json": {
                 "schema": {
@@ -124,6 +177,116 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update a payout method",
+        "tags": [
+          "Payout Methods"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountId"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Payout method ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutMethodUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated payout method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutMethod"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {}
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a payout method",
+        "tags": [
+          "Payout Methods"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountId"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Payout method ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payout method deleted successfully"
+          },
+          "401": {
+            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {}
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }

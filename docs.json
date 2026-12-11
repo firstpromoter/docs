@@ -445,20 +445,26 @@
                     "group": "Affiliate Contract Documents",
                     "pages": [
                       "api-reference-v2/api-affiliate/contract-documents/get",
-                      "api-reference-v2/api-affiliate/contract-documents/show"
+                      "api-reference-v2/api-affiliate/contract-documents/show",
+                      "api-reference-v2/api-affiliate/contract-documents/sign",
+                      "api-reference-v2/api-affiliate/contract-documents/draft"
                     ]
                   },
                   {
                     "group": "Affiliate Email Settings",
                     "pages": [
-                      "api-reference-v2/api-affiliate/email-settings/get-affiliate-email-settings"
+                      "api-reference-v2/api-affiliate/email-settings/get-affiliate-email-settings",
+                      "api-reference-v2/api-affiliate/email-settings/update-affiliate-email-settings"
                     ]
                   },
                   {
                     "group": "Affiliate Payout Methods",
                     "pages": [
                       "api-reference-v2/api-affiliate/payout-methods/get-all-payout-methods-for-current-promoter",
-                      "api-reference-v2/api-affiliate/payout-methods/get-a-payout-method"
+                      "api-reference-v2/api-affiliate/payout-methods/create-a-payout-method-for-the-current-promoter",
+                      "api-reference-v2/api-affiliate/payout-methods/get-a-payout-method",
+                      "api-reference-v2/api-affiliate/payout-methods/update-a-payout-method",
+                      "api-reference-v2/api-affiliate/payout-methods/delete-a-payout-method"
                     ]
                   },
                   {
@@ -466,6 +472,20 @@
                     "pages": [
                       "api-reference-v2/api-affiliate/payouts/get-all-payouts-for-current-promoter",
                       "api-reference-v2/api-affiliate/payouts/get-due-payout-stats-for-current-promoter"
+                    ]
+                  },
+                  {
+                    "group": "Affiliate Promo Codes",
+                    "pages": [
+                      "api-reference-v2/api-affiliate/promo-codes/create-promo-code",
+                      "api-reference-v2/api-affiliate/promo-codes/update-promo-code-by-id",
+                      "api-reference-v2/api-affiliate/promo-codes/archive-promo-code-by-id"
+                    ]
+                  },
+                  {
+                    "group": "Affiliate Promoter Campaigns",
+                    "pages": [
+                      "api-reference-v2/api-affiliate/promoter-campaigns/update-promotion-ref_token-for-the-promoter_campaign"
                     ]
                   },
                   {
@@ -479,13 +499,18 @@
                   {
                     "group": "Affiliate Referral Links",
                     "pages": [
-                      "api-reference-v2/api-affiliate/referral-links/get-current-promoter-referral-links"
+                      "api-reference-v2/api-affiliate/referral-links/get-current-promoter-referral-links",
+                      "api-reference-v2/api-affiliate/referral-links/creates-a-referral-link-for-current-promoter",
+                      "api-reference-v2/api-affiliate/referral-links/updates-a-referral-link-for-current-promoter",
+                      "api-reference-v2/api-affiliate/referral-links/destroys-a-referral-link"
                     ]
                   },
                   {
                     "group": "Affiliate Referrals",
                     "pages": [
-                      "api-reference-v2/api-affiliate/referrals/get-available-referrals-for-current-promoter"
+                      "api-reference-v2/api-affiliate/referrals/get-available-referrals-for-current-promoter",
+                      "api-reference-v2/api-affiliate/referrals/create-referral-for-current-promoter",
+                      "api-reference-v2/api-affiliate/referrals/delete-referral"
                     ]
                   },
                   {
