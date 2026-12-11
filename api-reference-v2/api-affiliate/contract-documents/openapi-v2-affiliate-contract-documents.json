@@ -43,7 +43,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
+            "description": "Unauthorized — the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
             "content": {
               "application/json": {
                 "schema": {
@@ -128,7 +128,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
+            "description": "Unauthorized — the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
             "content": {
               "application/json": {
                 "schema": {
@@ -160,172 +160,6 @@
           },
           "422": {
             "description": "Invalid parameters",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/contract_documents/{id}/sign": {
-      "post": {
-        "summary": "Sign a document with id",
-        "description": "Signs a contract document with id \n <Tip>**HTTP Request** <br/>`POST https://api.firstpromoter.com/api/v2/affiliate/contract_documents/{id}/sign`</Tip>",
-        "tags": [
-          "Contract Documents"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/AccountId"
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            },
-            "description": "Contract document ID"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "ip": {
-                    "type": "string",
-                    "description": "IP address of the signer"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Signed document",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContractDocument"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid IP format",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized \u2014 the API key is missing, wrong, regenerated or disabled (no JSON response body is returned), or the `Account-ID` header is missing.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {}
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/contract_documents/draft": {
-      "post": {
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/AccountId"
-          }
-        ],
-        "summary": "Get the draft content of the contract",
-        "description": "Returns the draft content of the contract with user details \n <Tip>**HTTP Request** <br/>`POST https://api.firstpromoter.com/api/v2/affiliate/contract_documents/draft`</Tip>",
-        "tags": [
-          "Contract Documents"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "contract_id": {
-                    "type": "integer",
-                    "description": "ID of the contract"
-                  },
-                  "details": {
-                    "type": "object",
-                    "description": "User details to parse",
-                    "properties": {
-                      "email": {
-                        "type": "string"
-                      },
-                      "profile": {
-                        "type": "object",
-                        "properties": {
-                          "first_name": {
-                            "type": "string"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Draft content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "content": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Contract not found",
             "content": {
               "application/json": {
                 "schema": {
