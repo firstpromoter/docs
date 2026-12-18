@@ -317,6 +317,166 @@
           },
           {
             "in": "query",
+            "name": "filters[payments_count][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Fewest payments (referrals without payments count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[payments_count][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Most payments"
+          },
+          {
+            "in": "query",
+            "name": "filters[refunds_count][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Fewest refunds (referrals without refunds count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[refunds_count][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Most refunds"
+          },
+          {
+            "in": "query",
+            "name": "filters[mrr_contribution][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest current MRR in cents of the account currency, the `mrr` field (a referral that never paid has 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[mrr_contribution][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest current MRR in cents of the account currency"
+          },
+          {
+            "in": "query",
+            "name": "filters[starting_mrr][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest starting MRR in cents of the account currency (referrals without one match no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[starting_mrr][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest starting MRR in cents of the account currency"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_count][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Fewest tracked clicks before the signup (referrals without tracked clicks match no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_count][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Most tracked clicks before the signup"
+          },
+          {
+            "in": "query",
+            "name": "filters[first_click_at][from]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose first tracked click was on or after this date (YYYY-MM-DD); `not_set` with `to` also `not_set` matches referrals without one"
+          },
+          {
+            "in": "query",
+            "name": "filters[first_click_at][to]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose first tracked click was on or before this date (YYYY-MM-DD), or `not_set`"
+          },
+          {
+            "in": "query",
+            "name": "filters[last_click_at][from]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose last tracked click was on or after this date (YYYY-MM-DD); `not_set` with `to` also `not_set` matches referrals without one"
+          },
+          {
+            "in": "query",
+            "name": "filters[last_click_at][to]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose last tracked click was on or before this date (YYYY-MM-DD), or `not_set`"
+          },
+          {
+            "in": "query",
+            "name": "filters[plan_name][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals currently on one of these plans"
+          },
+          {
+            "in": "query",
+            "name": "filters[initial_plan_name][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals that started on one of these plans"
+          },
+          {
+            "in": "query",
+            "name": "filters[attribution_rule][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "first_click",
+                  "last_click"
+                ]
+              }
+            },
+            "description": "Filter referrals whose credited click was picked by one of these rules"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_country][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the country of their credited click, as the edge reported it: ISO 3166-1 alpha-2 codes, `XX` for unknown, `T1` for Tor, or `not_set`"
+          },
+          {
+            "in": "query",
             "name": "sorting[state]",
             "required": false,
             "schema": {
