@@ -477,6 +477,70 @@
           },
           {
             "in": "query",
+            "name": "filters[click_source_channel][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "paid",
+                  "email",
+                  "search",
+                  "social",
+                  "ai",
+                  "referral",
+                  "direct"
+                ]
+              }
+            },
+            "description": "Filter referrals by the channel of their credited click (the click that earned the commission)"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_referrer_url][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the referrer URL of their credited click, matched whole"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_landing_url][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the landing page URL of their credited click, matched whole"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_sub_id][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the first sub-ID of their credited click"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_device_type][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the device type of their credited click"
+          },
+          {
+            "in": "query",
             "name": "sorting[state]",
             "required": false,
             "schema": {
