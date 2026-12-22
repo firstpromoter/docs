@@ -27,7 +27,7 @@ Think of it as the app writing down "Joe sent this person" when they arrive, and
 
 ## Which setup do you need?
 
-If you bill through RevenueCat and customers enter an affiliate's code themselves, you can go straight to [Claim a referral before purchase](/integrations/billing/revenuecat#claim-a-referral-before-purchase). Use the link setup below when you want the app to capture the referral ID for them.
+If you bill through RevenueCat, a customer can type an affiliate code in your app or open an existing branded referral link. Use the link setup below if you want the app to read the code automatically. Then [set the code in RevenueCat](/integrations/billing/revenuecat#set-the-code-in-revenuecat-without-a-backend) before checkout. This path requires no merchant backend.
 
 The setup depends on one question: **do the people your affiliates refer already have your app installed?**
 
@@ -250,7 +250,7 @@ Linking.addEventListener('url', ({ url }) => {
 
 ## Step 3: Report the referral to FirstPromoter
 
-If you bill through RevenueCat, use the saved affiliate code to [claim the referral and connect RevenueCat](/integrations/billing/revenuecat). RevenueCat then reports eligible purchases and renewals automatically. Skip the manual sale calls below for those transactions.
+If you bill through RevenueCat, [save the code in RevenueCat](/integrations/billing/revenuecat#set-the-code-in-revenuecat-without-a-backend) before checkout. RevenueCat then reports eligible purchases and renewals automatically. Skip the manual sale calls below for those transactions.
 
 <Warning>
   Never put your FirstPromoter API key in the mobile app. The key can create signups and sales on your account, and anyone who unpacks your app could extract it. Send the stored referral ID from the app to **your own backend** and make the FirstPromoter call from there.

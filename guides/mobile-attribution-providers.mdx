@@ -697,7 +697,7 @@ Use the sandbox environment (`ADJEnvironmentSandbox`, `ENVIRONMENT_SANDBOX`, `En
 
 From here on the flow is the same for every provider and for [direct deep linking](/guides/mobile-deep-linking#step-3-report-the-referral-to-firstpromoter).
 
-For [RevenueCat billing](/integrations/billing/revenuecat), use the saved code in a mobile claim, or use the customer's RevenueCat App User ID as the `uid` in the signup below.
+For [RevenueCat billing](/integrations/billing/revenuecat), send the saved referral ID as the RevenueCat customer attribute `firstpromoter_code` before checkout. The RevenueCat webhook records the referral and eligible purchase. The server-side signup steps below are optional for these apps.
 
 1. When the user signs up, the app sends the stored `fpr_ref_id` to your backend with the signup request.
 2. Your backend calls the Tracking API:
