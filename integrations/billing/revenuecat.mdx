@@ -3,7 +3,7 @@ title: "RevenueCat"
 description: "Credit affiliates for in-app purchases, renewals, and refunds reported by RevenueCat."
 ---
 
-Give affiliates a code customers can enter in your app, or reuse the branded referral links your affiliates already share. The code identifies the affiliate. RevenueCat reports the purchase, and FirstPromoter calculates the commission using your campaign rules.
+Give affiliates a code customers can enter in your app, share a FirstPromoter-hosted download page, or reuse your branded referral links. The code identifies the affiliate. RevenueCat reports the purchase, and FirstPromoter calculates the commission using your campaign rules.
 
 The integration is in beta and supports the App Store, Mac App Store, Google Play, and Amazon. You'll need access to the app's code and a RevenueCat project with webhooks. [RevenueCat webhook requirements](https://www.revenuecat.com/docs/integrations/webhooks)
 
@@ -17,27 +17,40 @@ The **Authorization header value** belongs in RevenueCat's webhook configuration
 
 ## Claim a referral before purchase
 
-If you have only an app, start with code entry. To offer a tappable link, give affiliates a URL on a domain your app handles, such as `https://yourapp.example/invite?fpr=jane20`. Associate the **shared URL’s host and path** with your app. A short link that redirects to that URL can open in the browser first. Test the exact link your affiliates will share.
+### Offer a hosted download page
+
+In **RevenueCat → Setup → Hosted referral links**, enter your numeric **App Store app ID**, your **Google Play package name**, or both. Save and turn on tracking. Enter an **Affiliate referral ID** and choose **Copy hosted link**. Each affiliate’s link uses this format:
+
+```text
+https://fprom.com/t/YOUR_ACCOUNT_ID/AFFILIATE_REF_ID
+```
+
+Replace the first value with your public **Account ID (cid)** and the second with the affiliate’s referral ID. The page shows a copyable code and a button for each configured store. Android can recover the code from Google Play on first open. After a fresh iOS install, offer a referral code field in onboarding. Link previews can load the page. Copying the code or choosing a store reports a click when the browser can deliver it. FirstPromoter checks the code when RevenueCat reports the purchase. Clearing both store fields or disconnecting retires the hosted pages after the updated settings reach the edge.
+
+### Use a branded link or code entry
+
+A team with only an app can also offer code entry directly. To open an installed app from a branded link such as `https://yourapp.example/invite?fpr=jane20`, associate the shared host and path with your app. A short link that redirects to that URL can open in the browser first. Test the exact link your affiliates will share.
 
 | How the customer arrives | Where your app gets the code |
 | --- | --- |
+| Opens a FirstPromoter-hosted link | The download page displays the affiliate’s referral ID. Its Google Play button carries that ID in the install referrer. |
 | Enters a code in the app | The affiliate's FirstPromoter promo code or referral ID. For example, `JANE20` and `jane20` match the same unique code. |
 | Opens a branded link with the app installed | Read the referral ID from the incoming Universal Link or Android App Link. For the example above, the ID is `jane20`. Use the parameter your program generates, such as `fpr` or `fp_ref`. [Set up mobile deep links](/guides/mobile-deep-linking) |
 | Installs through Google Play | Your landing page can forward the code in the Play Store URL's `referrer` parameter. Read it on first open with [Google Play Install Referrer](https://developer.android.com/google/play/installreferrer). |
 | Installs through the App Store | Invite the customer to enter the affiliate's code during onboarding, or use the referral ID your deferred deep-link provider delivers on first open. [Track referrals across an install](/guides/mobile-attribution-providers) |
 
-Your team controls the web destination, store buttons and any code shown there. For example, an Android store button for affiliate `jane20` can link to `https://play.google.com/store/apps/details?id=com.example.app&referrer=fpr%3Djane20`. The app reads `fpr=jane20` on first open. The billing integration credits the affiliate by code. A recorded click is optional.
+For a landing page on your own domain, your team controls the store buttons and code shown there. For example, an Android store button for affiliate `jane20` can link to `https://play.google.com/store/apps/details?id=com.example.app&referrer=fpr%3Djane20`. The app reads `fpr=jane20` on first open. The billing integration credits the affiliate by code. A recorded click is optional.
 
 ```mermaid
 sequenceDiagram
     actor Customer
-    participant Web as Your link domain
+    participant Web as Download page
     participant App as Your app
     alt App installed and link associated
         Customer->>App: Open affiliate link
         App->>App: Read referral ID from URL
-    else Fresh install
-        Customer->>Web: Open affiliate link
+    else Hosted page or fresh install
+        Customer->>Web: Open hosted link or branded landing page
         Web-->>Customer: Show code and store link
         Customer->>App: Install and open
         alt Configured Play referrer or deferred-link provider
@@ -50,7 +63,7 @@ sequenceDiagram
 
 ### Configure the native SDK
 
-The [Swift SDK](https://github.com/firstpromoter/swift-sdk) and [Kotlin SDK](https://github.com/firstpromoter/kotlin-sdk) are planned for the RevenueCat release. Until the packages are published, use the direct RevenueCat examples below. The native SDKs use the public **Account ID (cid)** from **RevenueCat → Setup** at app startup. Configure RevenueCat separately with its own SDK key.
+The [Swift SDK](https://github.com/firstpromoter/swift-sdk) and [Kotlin SDK](https://github.com/firstpromoter/kotlin-sdk) target version 1.0.0. Follow the installation instructions in the repository for your platform. You can also use the direct RevenueCat examples below. The native SDKs use the public **Account ID (cid)** from **RevenueCat → Setup** at app startup. Configure RevenueCat separately with its own SDK key.
 
 <CodeGroup>
 ```swift Swift
@@ -61,7 +74,28 @@ FirstPromoter.configure(cid = "YOUR_ACCOUNT_ID")
 ```
 </CodeGroup>
 
-Initialization identifies your FirstPromoter account. To attribute a purchase, pass the captured referral ID or typed code to the current RevenueCat customer as shown below. The same RevenueCat calls work in apps that integrate directly.
+After RevenueCat is configured, obtain a referral customer for the same App User ID. Capture a code during onboarding and sync before checkout. A failed sync keeps the pending value for another attempt.
+
+<CodeGroup>
+```swift Swift
+let referral = try FirstPromoter.customer(appUserID: Purchases.shared.appUserID)
+referral.capture(code: enteredCode)
+try await referral.sync(currentAppUserID: { Purchases.shared.appUserID }) { attributes in
+    Purchases.shared.attribution.setAttributes(attributes)
+    _ = try await Purchases.shared.syncAttributesAndOfferingsIfNeeded()
+}
+```
+```kotlin Kotlin
+val referral = FirstPromoter.customer(context, Purchases.sharedInstance.appUserID)
+referral.capture(enteredCode)
+referral.sync({ Purchases.sharedInstance.appUserID }) { attributes ->
+    Purchases.sharedInstance.setAttributes(attributes)
+    Purchases.sharedInstance.awaitSyncAttributesAndOfferingsIfNeeded()
+}
+```
+</CodeGroup>
+
+For branded app links, configure your trusted host and pass genuine cold or warm opens to `handleOpenURL`. On Android call `captureInstallReferrer(context)` on first open to recover a hosted link’s referral ID. Use a new referral customer after switching RevenueCat users. Both SDK READMEs include the link handlers.
 
 ### Set the code in RevenueCat without a backend
 
