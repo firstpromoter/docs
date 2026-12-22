@@ -697,6 +697,8 @@ Use the sandbox environment (`ADJEnvironmentSandbox`, `ENVIRONMENT_SANDBOX`, `En
 
 From here on the flow is the same for every provider and for [direct deep linking](/guides/mobile-deep-linking#step-3-report-the-referral-to-firstpromoter).
 
+For [RevenueCat billing](/integrations/billing/revenuecat), use the saved code in a mobile claim, or use the customer's RevenueCat App User ID as the `uid` in the signup below.
+
 1. When the user signs up, the app sends the stored `fpr_ref_id` to your backend with the signup request.
 2. Your backend calls the Tracking API:
 
@@ -724,6 +726,8 @@ See the [Leads & Sign-ups API reference](/api-reference-v2/api-admin/tracking-ap
 ---
 
 ## Purchases and subscriptions
+
+If you connected the [RevenueCat billing integration](/integrations/billing/revenuecat), its webhook reports eligible store purchases, renewals, and refunds. Skip the manual calls below for those transactions.
 
 Once the signup is tracked, FirstPromoter matches later sales to the referred user by `uid` or `email`; you don't need the `ref_id` again. Call `/track/sale` **once per payment**, including every subscription renewal, with a unique `event_id`:
 

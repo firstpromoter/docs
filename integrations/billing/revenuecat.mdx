@@ -1,0 +1,148 @@
+---
+title: "RevenueCat"
+description: "Credit affiliates for in-app purchases, renewals, and refunds reported by RevenueCat."
+---
+
+RevenueCat reports what a customer bought. To tell FirstPromoter who referred them, let the customer enter an affiliate's referral ID or FirstPromoter promo code in your app before their first purchase. A successful **claim** records a signup under that affiliate. FirstPromoter then calculates commissions from RevenueCat's webhooks using your campaign rules.
+
+The integration is in beta and supports purchases from the App Store, Mac App Store, Google Play, and Amazon. Setup requires a developer, a backend that can identify the signed-in user, and a RevenueCat project with webhook access. [RevenueCat webhook requirements](https://www.revenuecat.com/docs/integrations/webhooks)
+
+## Connect RevenueCat
+
+1. In FirstPromoter, open [Settings → Integrations](https://login.firstpromoter.com?redirect=%2Fsettings%2Fintegrations). Under **Billing and revenue**, choose **RevenueCat → Setup**. Use an account with permission to edit integrations.
+2. In your RevenueCat project, open **Integrations → Webhooks → Add new configuration**. Name it **FirstPromoter**. Copy the **Webhook URL** and **Authorization header value** from FirstPromoter into their corresponding fields in RevenueCat. Paste the authorization value exactly as shown. Select your app and **Production** events, leave the event types unfiltered, and save.
+3. Give your developer the **Account ID (cid)** and **Claim signing secret** from the FirstPromoter form. Store the secret on your backend. Your mobile app needs neither the secret nor a FirstPromoter API key.
+4. Choose whether to **Exclude app store fees** or **Exclude tax**, then click **Turn on tracking**. The status changes to **Connected**.
+
+## Claim a referral before purchase
+
+When a signed-in user enters a code, have the app send it to your backend using the user's existing authenticated session. Look up that user's RevenueCat App User ID on the server. Use RevenueCat's anonymous ID if your backend has already associated it with the user, or use an unguessable custom ID such as a random UUID. Use the same ID and capitalization that RevenueCat uses for purchases. [RevenueCat App User IDs](https://www.revenuecat.com/docs/customers/identifying-customers)
+
+### Sign and submit the claim
+
+Call `POST https://api.firstpromoter.com/api/v2/mobile/claim` with a JSON body. The signature is a hex-encoded HMAC-SHA256 of the UTF-8 string `app_user_id:timestamp`, using your **Claim signing secret** as the key. Use the current Unix time in **seconds**. FirstPromoter accepts timestamps within 10 minutes of its clock.
+
+<CodeGroup>
+```js Node.js
+import { createHmac } from "node:crypto";
+
+// Call after authenticating the user. Load their RevenueCat ID from your records.
+export async function claimReferral(currentUser, code) {
+  const appUserId = currentUser.revenueCatAppUserId;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = createHmac("sha256", process.env.FIRSTPROMOTER_CLAIM_SIGNING_SECRET)
+    .update(`${appUserId}:${timestamp}`, "utf8")
+    .digest("hex");
+
+  return fetch("https://api.firstpromoter.com/api/v2/mobile/claim", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      cid: process.env.FIRSTPROMOTER_ACCOUNT_ID,
+      app_user_id: appUserId,
+      code,
+      timestamp,
+      signature
+    })
+  });
+}
+```
+```sh cURL with Python 3
+# On your backend, set APP_USER_ID from the authenticated user's record
+# and REFERRAL_CODE to the code they entered.
+python3 - <<'PY' | curl --silent --show-error --include \
+  'https://api.firstpromoter.com/api/v2/mobile/claim' \
+  --header 'Content-Type: application/json' --data-binary @-
+import hmac
+import json
+import os
+import time
+
+user_id = os.environ["APP_USER_ID"]
+timestamp = int(time.time())
+signature = hmac.new(
+    os.environ["FIRSTPROMOTER_CLAIM_SIGNING_SECRET"].encode(),
+    f"{user_id}:{timestamp}".encode(),
+    "sha256",
+).hexdigest()
+print(json.dumps({
+    "cid": os.environ["FIRSTPROMOTER_ACCOUNT_ID"],
+    "app_user_id": user_id,
+    "code": os.environ["REFERRAL_CODE"],
+    "timestamp": timestamp,
+    "signature": signature,
+}))
+PY
+```
+</CodeGroup>
+
+### Send the code from your app
+
+In the examples below, `/referral-claims` is a route **you implement on your backend**. It authenticates the session, submits the signed claim, and returns FirstPromoter's status and response body. Replace the example domain and use your app's usual session credentials.
+
+<CodeGroup>
+```swift Swift (iOS)
+import Foundation
+
+func claimReferral(code: String, sessionToken: String) async throws -> (Data, URLResponse) {
+    let url = URL(string: "https://your-backend.example/referral-claims")!
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(["code": code])
+    return try await URLSession.shared.data(for: request)
+}
+```
+```kotlin Kotlin (Android, OkHttp)
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+fun claimReferral(client: OkHttpClient, code: String, sessionToken: String, callback: Callback) {
+    val json = JSONObject().put("code", code).toString()
+    val request = Request.Builder()
+        .url("https://your-backend.example/referral-claims")
+        .header("Authorization", "Bearer $sessionToken")
+        .post(json.toRequestBody("application/json".toMediaType()))
+        .build()
+    client.newCall(request).enqueue(callback)
+}
+```
+</CodeGroup>
+
+| Response | What to do |
+| --- | --- |
+| `201 Created` | The claim succeeded. The response includes `app_user_id` and the affiliate's `ref_id`. |
+| `401 Unauthorized` | Check the signing secret and generate a fresh timestamp and signature. |
+| `403 Forbidden` | Check that RevenueCat tracking is on and your account can use tracking. |
+| `404 Not Found` | Check the account ID and the code. Use a FirstPromoter referral ID or promo code. Stripe promotion codes are unsupported. |
+| `409 Conflict` | `already_claimed` means the user already has a referral. Repeating a successful claim also returns this code. For `ambiguous_code`, ask for the affiliate's unique referral ID. |
+| `422 Unprocessable Content` | Supply a nonblank `app_user_id` (up to 100 characters) and `code` (up to 255). |
+| `429 Too Many Requests` | Wait for the `Retry-After` interval. Limits are 20 requests per minute per IP and 300 per minute per account. Claims sent from one backend IP share its limit. |
+
+If you already record signups through the [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups), using the RevenueCat App User ID as the referral's `uid` lets purchases match that referral directly. FirstPromoter also checks the original App User ID and aliases. When your account allows email matching, the subscriber's `$email` in a webhook can match an existing referral.
+
+## What FirstPromoter tracks
+
+| RevenueCat event | Result in FirstPromoter |
+| --- | --- |
+| `INITIAL_PURCHASE`, `RENEWAL`, `NON_RENEWING_PURCHASE` | A paid purchase records a sale for the matched referral. A free trial earns no commission until a paid transaction arrives. |
+| `CANCELLATION` with `cancel_reason: CUSTOMER_SUPPORT` | Reverses the refunded share of the commission on the matching RevenueCat sale. Turning off auto-renew alone leaves the referral active. |
+| `EXPIRATION` | Cancels the referral unless it has a newer purchase of the same product that still has an unrefunded balance. |
+| `TRANSFER` | Moves an existing referral to the destination App User ID if the destination has no referral of its own. |
+
+FirstPromoter skips sandbox purchases, family-shared copies, promotional grants, and web billing purchases through Stripe, Paddle, or RevenueCat Billing. A `PRODUCT_CHANGE` alone creates no sale. A `REFUND_REVERSED` event does not automatically reinstate a commission.
+
+Both commission settings are off by default, so commissions use the gross purchase price. Each setting subtracts RevenueCat's estimate for that fee or tax. For example, on a $10 sale with a $3 store fee and $1 tax, turning on both settings gives your campaign a $6 commission base. A refund uses the original sale's basis even if you change the settings later.
+
+## Verify or disconnect
+
+1. Send a test webhook from RevenueCat after turning tracking on. Look for an HTTP `200` in RevenueCat's delivery history. This verifies the connection. Test events and sandbox purchases create no sale.
+2. Claim a code for a fresh app user and check **Referrals** in FirstPromoter for the signup under the expected affiliate.
+3. After that user makes an eligible production purchase, check the referral for a sale and the affiliate for the commission. FirstPromoter processes webhook events in the background.
+
+To pause tracking, choose **Disconnect** on the RevenueCat setup page. FirstPromoter refuses new claims and webhook deliveries while disconnected. Turning tracking back on reuses your webhook URL and credentials. If you choose **Replace** for either secret and save, update RevenueCat or your backend immediately because the old value stops working.
