@@ -93,16 +93,18 @@ If the link opens a web browser instead of the app, or the referral doesn't appe
     The link-to-app setup (Universal Links or App Links) isn't working yet. This is the most common issue and it's a developer fix: usually one of the two small setup files on your website is missing or set up incorrectly. Note that links tapped *inside* some apps (Instagram, Facebook, some email apps) may open their own built-in browser regardless. That's a limit of those apps.
   </Accordion>
   <Accordion title="The signup doesn't show up in Referrals">
-    Check with your developer that the signup call to FirstPromoter includes the saved affiliate code as `ref_id`, and that it's sent from your server with the right Account ID and API key. FirstPromoter only shows signups that came from a referral, so a signup without a code won't appear.
+    With RevenueCat, check the customer's `fpr` attribute and the first eligible production webhook. Saving a code on the phone alone creates no referral. Follow the [RevenueCat verification steps](/integrations/billing/revenuecat#verify-or-disconnect).
+
+    With the Tracking API, check that the signup call includes the saved affiliate code as `ref_id` and that your server sends it with the right Account ID and API key.
   </Accordion>
   <Accordion title="Referrals appear, but sales don't">
-    Sales need a separate call each time a payment succeeds, including renewals. App Store and Google Play purchases usually need your server to confirm the payment first (for example through the store's server notifications), then call FirstPromoter.
+    With RevenueCat, check the paid production event in RevenueCat’s webhook delivery history. With the Tracking API, your server sends a sale each time a payment succeeds, including renewals.
   </Accordion>
   <Accordion title="Affiliates see fewer clicks than expected">
     On a website, FirstPromoter counts a click when the referral link loads your site. When the link opens your app directly, your website never loads, so that click may not be counted. Signups and sales are still credited correctly.
   </Accordion>
   <Accordion title="People who install the app for the first time aren't credited">
-    That's expected with this setup alone. See [Mobile Attribution Providers](/guides/mobile-attribution-providers) to cover new installs.
+    Offer code entry during onboarding, pass the code through Google Play Install Referrer on Android, or configure a [deferred deep-link provider](/guides/mobile-attribution-providers).
   </Accordion>
 </AccordionGroup>
 
@@ -114,7 +116,7 @@ If the link opens a web browser instead of the app, or the referral doesn't appe
 | **Referral ID / ref ID** | The affiliate's code in that link (`joe13` in the example) |
 | **Deep link** | A link that opens a specific app instead of a web page |
 | **Universal Links / App Links** | Apple's and Google's names for deep links that use your normal website address |
-| **Deferred deep linking** | Keeping the link's details through an App Store or Google Play install. Needs an attribution provider |
+| **Deferred deep linking** | Delivering the original link details on first open after installation, for example through a provider or a configured Google Play install referrer |
 | **Tracking API** | The way your server tells FirstPromoter about signups and sales |
 | **Backend / server** | The part of your product that runs on your own computers, not on the user's phone |
 
@@ -122,7 +124,7 @@ If the link opens a web browser instead of the app, or the referral doesn't appe
 
 # Part 2: Developer guide
 
-This part covers the case where the app is already installed. For new installs, add a provider as described in [Mobile Attribution Providers](/guides/mobile-attribution-providers). The capture and reporting steps below stay the same.
+This part covers an installed app. For new installs, the [RevenueCat guide](/integrations/billing/revenuecat#claim-a-referral-before-purchase) diagrams how code entry, a configured Google Play install referrer, or a deferred-link provider supplies the referral.
 
 ## How it works
 
