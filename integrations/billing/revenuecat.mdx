@@ -28,14 +28,14 @@ The **Authorization header value** belongs in RevenueCat's webhook configuration
 
 If your team has only an app, add an optional **Referral code** field to onboarding. A website is optional. If you also handle affiliate links, pass the referral ID from the link through the same code path. Configure RevenueCat for the customer who will make the purchase. Keep its anonymous App User ID or use an unguessable custom ID such as a random UUID.
 
-Save the code as the RevenueCat customer attribute `firstpromoter_code`. Do this before presenting checkout and wait for the SDK's sync call to complete. [RevenueCat customer attributes](https://www.revenuecat.com/docs/customers/customer-attributes)
+Save the code as the RevenueCat customer attribute `fpr`. Do this before presenting checkout and wait for the SDK's sync call to complete. [RevenueCat customer attributes](https://www.revenuecat.com/docs/customers/customer-attributes)
 
 <CodeGroup>
 ```swift Swift
 import RevenueCat
 
 func saveReferralCode(_ code: String) async throws {
-    Purchases.shared.attribution.setAttributes(["firstpromoter_code": code])
+    Purchases.shared.attribution.setAttributes(["fpr": code])
     _ = try await Purchases.shared.syncAttributesAndOfferingsIfNeeded()
 }
 ```
@@ -44,7 +44,7 @@ import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.awaitSyncAttributesAndOfferingsIfNeeded
 
 suspend fun saveReferralCode(code: String) {
-    Purchases.sharedInstance.setAttributes(mapOf("firstpromoter_code" to code))
+    Purchases.sharedInstance.setAttributes(mapOf("fpr" to code))
     Purchases.sharedInstance.awaitSyncAttributesAndOfferingsIfNeeded()
 }
 ```
@@ -52,7 +52,7 @@ suspend fun saveReferralCode(code: String) {
 import Purchases from "react-native-purchases";
 
 async function saveReferralCode(code: string) {
-  await Purchases.setAttributes({ firstpromoter_code: code });
+  await Purchases.setAttributes({ fpr: code });
   await Purchases.syncAttributesAndOfferingsIfNeeded();
 }
 ```
@@ -60,7 +60,7 @@ async function saveReferralCode(code: string) {
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 Future<void> saveReferralCode(String code) async {
-  await Purchases.setAttributes({'firstpromoter_code': code});
+  await Purchases.setAttributes({'fpr': code});
   await Purchases.syncAttributesAndOfferingsIfNeeded();
 }
 ```
@@ -204,7 +204,7 @@ A refund uses the original sale's basis even if you change those settings later.
 ## Verify or disconnect
 
 1. Send a test webhook from RevenueCat after turning tracking on. Look for an HTTP `200` in RevenueCat's delivery history. This verifies the connection. Test events and sandbox purchases create no sale.
-2. Use a fresh app user. For a signed backend claim, check **Referrals** in FirstPromoter for the signup as soon as the claim succeeds. For app-only attribution, confirm that the customer's RevenueCat profile shows `firstpromoter_code`. Then check that the eligible production event includes it under `event.subscriber_attributes.firstpromoter_code.value`.
+2. Use a fresh app user. For a signed backend claim, check **Referrals** in FirstPromoter for the signup as soon as the claim succeeds. For app-only attribution, confirm that the customer's RevenueCat profile shows `fpr`. Then check that the eligible production event includes it under `event.subscriber_attributes.fpr.value`.
 3. After FirstPromoter processes the event, check **Referrals** for the expected affiliate. A free trial earns no commission. For a paid purchase, check the referral's sale and the affiliate's commission.
 
 To pause tracking, choose **Disconnect** on the RevenueCat setup page. FirstPromoter refuses new claims and webhook deliveries while disconnected. Turning tracking back on reuses your webhook URL and credentials. If you choose **Replace** for either secret and save, update RevenueCat or your backend immediately because the old value stops working.
