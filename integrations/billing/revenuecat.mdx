@@ -3,7 +3,7 @@ title: "RevenueCat"
 description: "Credit affiliates for in-app purchases, renewals, and refunds reported by RevenueCat."
 ---
 
-RevenueCat reports what a customer bought. To tell FirstPromoter who referred them, let the customer enter an affiliate's referral ID or FirstPromoter promo code in your app before their first purchase. A successful **claim** records a signup under that affiliate. FirstPromoter then calculates commissions from RevenueCat's webhooks using your campaign rules.
+RevenueCat reports what a customer bought. Your app tells FirstPromoter who referred them by submitting an affiliate code the customer entered or a referral ID from a link. A successful **claim** records a signup under that affiliate. FirstPromoter then calculates commissions from RevenueCat's webhooks using your campaign rules.
 
 The integration is in beta and supports purchases from the App Store, Mac App Store, Google Play, and Amazon. Setup requires a developer, a backend that can identify the signed-in user, and a RevenueCat project with webhook access. [RevenueCat webhook requirements](https://www.revenuecat.com/docs/integrations/webhooks)
 
@@ -11,16 +11,24 @@ The integration is in beta and supports purchases from the App Store, Mac App St
 
 1. In FirstPromoter, open [Settings → Integrations](https://login.firstpromoter.com?redirect=%2Fsettings%2Fintegrations). Under **Billing and revenue**, choose **RevenueCat → Setup**. Use an account with permission to edit integrations.
 2. In your RevenueCat project, open **Integrations → Webhooks → Add new configuration**. Name it **FirstPromoter**. Copy the **Webhook URL** and **Authorization header value** from FirstPromoter into their corresponding fields in RevenueCat. Paste the authorization value exactly as shown. Select your app and **Production** events, leave the event types unfiltered, and save.
-3. Give your developer the **Account ID (cid)** and **Claim signing secret** from the FirstPromoter form. Store the secret on your backend. Your mobile app needs neither the secret nor a FirstPromoter API key.
+3. Give your developer the **Account ID (cid)** and **Claim signing secret** from the FirstPromoter form. Store the secret on your backend, where it signs referral claims. FirstPromoter authenticates incoming RevenueCat webhooks with the **Authorization header value** from step 2. RevenueCat's optional webhook signing secret is separate from both FirstPromoter values.
 4. Choose whether to **Exclude app store fees** or **Exclude tax**, then click **Turn on tracking**. The status changes to **Connected**.
 
 ## Claim a referral before purchase
 
-When a signed-in user enters a code, have the app send it to your backend using the user's existing authenticated session. Look up that user's RevenueCat App User ID on the server. Use RevenueCat's anonymous ID if your backend has already associated it with the user, or use an unguessable custom ID such as a random UUID. Use the same ID and capitalization that RevenueCat uses for purchases. [RevenueCat App User IDs](https://www.revenuecat.com/docs/customers/identifying-customers)
+| How the customer arrives | What to send as `code` |
+| --- | --- |
+| Enters a code in the app | The affiliate's FirstPromoter promo code or referral ID. For example, `JANE20` and `jane20` match the same unique code. |
+| Opens a link with the app installed | Read the referral ID from your configured link parameter. For `https://yourapp.example/?fpr=jane20`, send `jane20`. [Set up mobile deep links](/guides/mobile-deep-linking) |
+| Installs the app after tapping a link | Save the referral ID returned on first open by your deferred deep-link provider or Android's Play Install Referrer. Send it when the user signs in. [Track referrals across an install](/guides/mobile-attribution-providers) |
+
+Send the code to your backend using the user's authenticated session. The same flow works in Swift, Kotlin, React Native, and Flutter. Look up the signed-in user's RevenueCat App User ID on the server. Use RevenueCat's anonymous ID if your backend has already associated it with the user, or use an unguessable custom ID such as a random UUID. Preserve the ID's capitalization. [RevenueCat App User IDs](https://www.revenuecat.com/docs/customers/identifying-customers)
+
+For a new referral, wait for the claim to succeed before the customer starts checkout. If FirstPromoter has already processed a purchase without finding a matching referral, a later claim won't automatically credit that purchase. Setting a RevenueCat subscriber attribute alone doesn't create a FirstPromoter claim.
 
 ### Sign and submit the claim
 
-Call `POST https://api.firstpromoter.com/api/v2/mobile/claim` with a JSON body. The signature is a hex-encoded HMAC-SHA256 of the UTF-8 string `app_user_id:timestamp`, using your **Claim signing secret** as the key. Use the current Unix time in **seconds**. FirstPromoter accepts timestamps within 10 minutes of its clock.
+Call `POST https://api.firstpromoter.com/api/v2/mobile/claim` with a JSON body. The signature is a hex-encoded HMAC-SHA256 of the UTF-8 string `app_user_id:timestamp`, using your **Claim signing secret** as the key. Use the current Unix time in **seconds**. FirstPromoter accepts timestamps within 10 minutes of its clock. This limit applies to the signed request. The integration has no claim deadline measured from the app's first open.
 
 <CodeGroup>
 ```js Node.js
@@ -135,9 +143,15 @@ If you already record signups through the [Tracking API](/api-reference-v2/api-a
 | `EXPIRATION` | Cancels the referral unless it has a newer purchase of the same product that still has an unrefunded balance. |
 | `TRANSFER` | Moves an existing referral to the destination App User ID if the destination has no referral of its own. |
 
-FirstPromoter skips sandbox purchases, family-shared copies, promotional grants, and web billing purchases through Stripe, Paddle, or RevenueCat Billing. A `PRODUCT_CHANGE` alone creates no sale. A `REFUND_REVERSED` event does not automatically reinstate a commission.
+FirstPromoter skips sandbox purchases (including RevenueCat's Test Store), family-shared copies, promotional grants, and web billing purchases through Stripe, Paddle, or RevenueCat Billing. A `PRODUCT_CHANGE` alone creates no sale. A `REFUND_REVERSED` event does not automatically reinstate a commission.
 
-Both commission settings are off by default, so commissions use the gross purchase price. Each setting subtracts RevenueCat's estimate for that fee or tax. For example, on a $10 sale with a $3 store fee and $1 tax, turning on both settings gives your campaign a $6 commission base. A refund uses the original sale's basis even if you change the settings later.
+### Amounts and refunds
+
+FirstPromoter uses the price in the customer's purchase currency. If RevenueCat omits that price or its currency, FirstPromoter uses RevenueCat's USD price. Amounts in a different currency are converted to your FirstPromoter account currency.
+
+Both commission settings are off by default, so commissions use the gross purchase price. Each setting subtracts RevenueCat's estimate for that fee or tax. For example, on a $10 sale with a $3 store fee and $1 tax, turning on both settings gives your campaign a $6 commission base.
+
+A refund uses the original sale's basis even if you change those settings later. For a percentage commission of $3, a half refund generates a negative commission of $1.50. [How FirstPromoter tracks refunds](/api-reference-v2/api-admin/tracking-api/refund)
 
 ## Verify or disconnect
 

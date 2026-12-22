@@ -969,7 +969,7 @@ For refunds and cancellations, call [`/track/refund`](/api-reference-v2/api-admi
 - **Clicks inside in-app browsers** (Instagram, Facebook, TikTok, some email apps) may not open the app even when it's installed. The deferred flow still works: the user goes to the store and the provider matches the first open.
 - **First touch wins.** If the app already has a stored referral ID, decide whether a newer link replaces it. FirstPromoter attributes the lead to the `ref_id` you send at signup.
 - **Desktop and web signups.** Desktop clicks go to the affiliate's FirstPromoter link through `$desktop_url`, `af_web_dp` or Adjust's fallback parameters, so signups on your website keep being tracked by `fpr.js`.
-- **Promo codes as a backup.** If affiliates also have promo codes, send the code the user entered as `promo_code` on `/track/sale` (see the [Sales API reference](/api-reference-v2/api-admin/tracking-api/sales)).
+- **Promo codes as a backup.** With [RevenueCat billing](/integrations/billing/revenuecat#claim-a-referral-before-purchase), claim the code the user entered before checkout and let the webhook report the sale. For an integration that reports sales through the Tracking API, send the code as `promo_code` on `/track/sale`. [Sales API reference](/api-reference-v2/api-admin/tracking-api/sales)
 
 ---
 
