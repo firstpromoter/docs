@@ -26,14 +26,17 @@ applies the same choice:
 - Some columns carry data affiliates didn't get before, such as a commission's internal note, who created a record,
   or a sub-affiliate's profile details. Their fields (for example `internal_note`, `created_by_user_email`,
   `entry_source`, `country`) are only returned once the program turns the column on.
-- Filtering, sorting or searching on a column turned off returns `403 Forbidden`, with a message naming the hidden
-  columns.
+- Filtering or sorting on a column turned off returns `403 Forbidden`, with a message naming the hidden columns.
+- A search (`q`) no longer matches the columns turned off. Once none of the columns it matches is shown, searching
+  returns `403 Forbidden`, with a message naming the hidden columns. For referrals those columns are email, UID and
+  website, and UID and website are off by default, so turning only the email off turns the search off.
 - Once a table has a hidden column, its endpoints accept only the filters and sorts the affiliate dashboard offers
   for that table; any other returns `403 Forbidden`, with a message naming them. Payouts also follow the invoices
   table.
 - A table with every column turned off is hidden: its list and export endpoints return `403 Forbidden`.
-- Once the program has set a table's columns, that table's CSV export contains exactly the columns it shows. A table
-  the program never set keeps its usual export.
+- CSV exports leave out the columns turned off, and the columns with new data until the program turns them on. Every
+  other column stays in the export as before, including optional ones the table doesn't show, such as a referral's
+  sub ID.
 - Payout amounts the program hides are also left out of the due payout totals and the unclaimed payment links.
 - While referral sub IDs are hidden, the sub IDs report (and its download) returns `403 Forbidden`.
 - Report metrics the program hides, and metrics calculated from them (such as conversion rates or EPC), can't be
