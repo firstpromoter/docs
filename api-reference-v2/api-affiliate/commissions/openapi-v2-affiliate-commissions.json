@@ -248,6 +248,15 @@
             }
           },
           {
+            "name": "filters[is_split]",
+            "in": "query",
+            "description": "Commissions that were split when they were created (`true`) or were not (`false`), like the `is_split` field in the response",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sorting[sale_amount]",
             "in": "query",
             "description": "Sort by sale amount",

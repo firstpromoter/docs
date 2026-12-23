@@ -1102,9 +1102,13 @@
             ],
             "description": "Plan id"
           },
+          "is_split": {
+            "type": "boolean",
+            "description": "Commissions that were split when they were created (`true`) or were not (`false`), like the `is_split` field in the response. Send it as `filters[is_split]=true`. Combine it with `filters[promoter_id]` to list the split commissions a promoter received."
+          },
           "with_split": {
             "type": "boolean",
-            "description": "Commissions whose referral currently has a split (`true`) or has none (`false`). Send it as `filters[with_split]=true`; a top-level `with_split` parameter is ignored. It checks the referral's current split, so results can differ from `is_split`, which shows whether the commission was split when it was created."
+            "description": "Commissions whose referral is shared with other promoters today (`true`) or is not (`false`). Send it as `filters[with_split]=true`. It checks the referral's current settings, not how the commission was created: use `is_split` for that."
           }
         }
       },
