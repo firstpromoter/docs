@@ -1101,6 +1101,10 @@
               }
             ],
             "description": "Plan id"
+          },
+          "with_split": {
+            "type": "boolean",
+            "description": "Commissions whose referral currently has a split (`true`) or has none (`false`). Send it as `filters[with_split]=true`; a top-level `with_split` parameter is ignored. It checks the referral's current split, so results can differ from `is_split`, which shows whether the commission was split when it was created."
           }
         }
       },
