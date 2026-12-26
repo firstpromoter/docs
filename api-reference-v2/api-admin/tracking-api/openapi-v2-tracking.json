@@ -669,7 +669,7 @@
                   },
                   "sale_event_id": {
                     "type": "string",
-                    "description": "The event id of the sale for which the refund is processed. Should match the event_id from the sales tracking API call. Required for accurate tracking of multiple products or changing commission levels."
+                    "description": "The event_id of the sale this refund is for, as sent to the sale tracking call. With it, any commission the refund takes back is the same share of the commission that sale earned (for example, half of the sale refunded takes back half of its commission), even if the customer's commission rate has changed since, and never more than that sale earned in total. Required for accurate tracking of multiple products or changing commission levels."
                   },
                   "skip_email_notification": {
                     "type": "boolean",
