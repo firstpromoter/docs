@@ -139,6 +139,873 @@
               "format": "date"
             },
             "description": "Filter referrals cancelled on or before this date (ISO 8601 format: YYYY-MM-DD)"
+          },
+          {
+            "in": "query",
+            "name": "filters[new_revenue][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest new_revenue in cents of the account currency (referrals without payments count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[new_revenue][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest new_revenue in cents of the account currency (referrals without payments count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[recurring_revenue][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest recurring_revenue in cents of the account currency (referrals without payments count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[recurring_revenue][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest recurring_revenue in cents of the account currency (referrals without payments count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[refunded_revenue][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest refunded_revenue in cents of the account currency (referrals without payments count as 0; an unknown, null total matches no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[refunded_revenue][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest refunded_revenue in cents of the account currency (referrals without payments count as 0; an unknown, null total matches no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[net_revenue][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest net_revenue in cents of the account currency (referrals without payments count as 0; an unknown, null total matches no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[net_revenue][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest net_revenue in cents of the account currency (referrals without payments count as 0; an unknown, null total matches no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[commission_earned][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest commission_earned in cents of the account currency (referrals without payments count as 0); ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "filters[commission_earned][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest commission_earned in cents of the account currency (referrals without payments count as 0); ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "filters[commission_net][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest commission_net in cents of the account currency (referrals without payments count as 0); ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "filters[commission_net][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest commission_net in cents of the account currency (referrals without payments count as 0); ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "filters[commission_paid][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest commission_paid in cents of the account currency (referrals without payments count as 0); ignored without read access to commissions and payouts"
+          },
+          {
+            "in": "query",
+            "name": "filters[commission_paid][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest commission_paid in cents of the account currency (referrals without payments count as 0); ignored without read access to commissions and payouts"
+          },
+          {
+            "in": "query",
+            "name": "filters[margin][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest margin in cents of the account currency (referrals without payments count as 0; an unknown, null total matches no range); ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "filters[margin][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest margin in cents of the account currency (referrals without payments count as 0; an unknown, null total matches no range); ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "filters[first_payment_at][from]",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Filter referrals whose first payment was on or after this date (ISO 8601 format: YYYY-MM-DD)"
+          },
+          {
+            "in": "query",
+            "name": "filters[first_payment_at][to]",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Filter referrals whose first payment was on or before this date (ISO 8601 format: YYYY-MM-DD)"
+          },
+          {
+            "in": "query",
+            "name": "filters[last_payment_at][from]",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Filter referrals whose last payment was on or after this date (ISO 8601 format: YYYY-MM-DD)"
+          },
+          {
+            "in": "query",
+            "name": "filters[last_payment_at][to]",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Filter referrals whose last payment was on or before this date (ISO 8601 format: YYYY-MM-DD)"
+          },
+          {
+            "in": "query",
+            "name": "filters[coupon_code][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals that signed up with one of these coupon codes"
+          },
+          {
+            "in": "query",
+            "name": "filters[payments_count][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Fewest payments (referrals without payments count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[payments_count][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Most payments"
+          },
+          {
+            "in": "query",
+            "name": "filters[refunds_count][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Fewest refunds (referrals without refunds count as 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[refunds_count][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Most refunds"
+          },
+          {
+            "in": "query",
+            "name": "filters[mrr_contribution][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest current MRR in cents of the account currency, the `mrr` field (a referral that never paid has 0)"
+          },
+          {
+            "in": "query",
+            "name": "filters[mrr_contribution][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest current MRR in cents of the account currency"
+          },
+          {
+            "in": "query",
+            "name": "filters[starting_mrr][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Lowest starting MRR in cents of the account currency (referrals without one match no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[starting_mrr][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Highest starting MRR in cents of the account currency"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_count][from]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Fewest tracked clicks before the signup (referrals without tracked clicks match no range)"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_count][to]",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Most tracked clicks before the signup"
+          },
+          {
+            "in": "query",
+            "name": "filters[first_click_at][from]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose first tracked click was on or after this date (YYYY-MM-DD); `not_set` with `to` also `not_set` matches referrals without one"
+          },
+          {
+            "in": "query",
+            "name": "filters[first_click_at][to]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose first tracked click was on or before this date (YYYY-MM-DD), or `not_set`"
+          },
+          {
+            "in": "query",
+            "name": "filters[last_click_at][from]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose last tracked click was on or after this date (YYYY-MM-DD); `not_set` with `to` also `not_set` matches referrals without one"
+          },
+          {
+            "in": "query",
+            "name": "filters[last_click_at][to]",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter referrals whose last tracked click was on or before this date (YYYY-MM-DD), or `not_set`"
+          },
+          {
+            "in": "query",
+            "name": "filters[plan_name][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals currently on one of these plans"
+          },
+          {
+            "in": "query",
+            "name": "filters[initial_plan_name][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals that started on one of these plans"
+          },
+          {
+            "in": "query",
+            "name": "filters[attribution_rule][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "first_click",
+                  "last_click"
+                ]
+              }
+            },
+            "description": "Filter referrals whose credited click was picked by one of these rules"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_country][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the country of their credited click, as the edge reported it: ISO 3166-1 alpha-2 codes, `XX` for unknown, `T1` for Tor, or `not_set`"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_source_channel][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "paid",
+                  "email",
+                  "search",
+                  "social",
+                  "ai",
+                  "referral",
+                  "direct"
+                ]
+              }
+            },
+            "description": "Filter referrals by the channel of their credited click (the click that earned the commission)"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_referrer_url][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the referrer URL of their credited click, matched whole"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_landing_url][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the landing page URL of their credited click, matched whole"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_sub_id][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the first sub-ID of their credited click"
+          },
+          {
+            "in": "query",
+            "name": "filters[click_device_type][]",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filter referrals by the device type of their credited click"
+          },
+          {
+            "in": "query",
+            "name": "sorting[state]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `state`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[email]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `email`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[uid]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `uid`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[created_at]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `created_at`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[customer_since]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `customer_since`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[new_revenue]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `new_revenue`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[recurring_revenue]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `recurring_revenue`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[refunded_revenue]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `refunded_revenue`; unknown, null totals come last either way"
+          },
+          {
+            "in": "query",
+            "name": "sorting[net_revenue]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `net_revenue`; unknown, null totals come last either way"
+          },
+          {
+            "in": "query",
+            "name": "sorting[commission_earned]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `commission_earned`; ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "sorting[commission_net]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `commission_net`; ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "sorting[commission_paid]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `commission_paid`; ignored without read access to commissions and payouts"
+          },
+          {
+            "in": "query",
+            "name": "sorting[margin]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `margin`; unknown, null totals come last either way; ignored without read access to commissions"
+          },
+          {
+            "in": "query",
+            "name": "sorting[payments_count]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `payments_count`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[refunds_count]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `refunds_count`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[first_payment_at]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `first_payment_at`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[last_payment_at]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `last_payment_at`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_count]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_count`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[first_click_at]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `first_click_at`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[last_click_at]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `last_click_at`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[mrr_contribution]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `mrr_contribution`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[starting_mrr]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `starting_mrr`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[initial_plan_name]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `initial_plan_name`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[attribution_rule]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `attribution_rule`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_source_channel]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_source_channel`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_referrer_url]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_referrer_url`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_landing_url]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_landing_url`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_sub_id_1]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_sub_id_1`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_sub_id_2]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_sub_id_2`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_sub_id_3]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_sub_id_3`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_sub_id_4]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_sub_id_4`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_sub_id_5]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_sub_id_5`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_device_type]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_device_type`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[click_country]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `click_country`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[coupon_code]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `coupon_code`"
+          },
+          {
+            "in": "query",
+            "name": "sorting[attributed_click_id]",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Sort by `attributed_click_id`"
           }
         ],
         "responses": {
@@ -1164,6 +2031,213 @@
           "is_expired": {
             "type": "boolean",
             "description": "Whether the referral has expired"
+          },
+          "coupon_code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Coupon code the referral signed up with"
+          },
+          "click_count": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Number of tracked clicks before the signup"
+          },
+          "attribution_rule": {
+            "type": "string",
+            "nullable": true,
+            "description": "Rule that credited the click (first or last click)"
+          },
+          "plan_name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Current plan"
+          },
+          "initial_plan_name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Plan at the first payment"
+          },
+          "starting_mrr": {
+            "type": "integer",
+            "nullable": true,
+            "description": "MRR at the first payment, in cents of the account currency; empty for customers who paid before it was tracked"
+          },
+          "mrr": {
+            "type": "integer",
+            "description": "Current MRR, in cents of the account currency"
+          },
+          "first_click_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Time of the first tracked click"
+          },
+          "last_click_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Time of the last tracked click"
+          },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Time the subscription was cancelled"
+          },
+          "signup_month": {
+            "type": "string",
+            "description": "Month of the signup (YYYY-MM, UTC)"
+          },
+          "credited_click": {
+            "type": "object",
+            "nullable": true,
+            "description": "Details of the click that was credited; empty without one",
+            "properties": {
+              "id": {
+                "type": "string",
+                "nullable": true,
+                "description": "Id of the credited click"
+              },
+              "source_channel": {
+                "type": "string",
+                "nullable": true,
+                "description": "Traffic source of the credited click"
+              },
+              "referrer_url": {
+                "type": "string",
+                "nullable": true,
+                "description": "Referrer of the credited click"
+              },
+              "landing_url": {
+                "type": "string",
+                "nullable": true,
+                "description": "Landing page of the credited click"
+              },
+              "sub_id_1": {
+                "type": "string",
+                "nullable": true,
+                "description": "Sub-id 1 of the credited click"
+              },
+              "sub_id_2": {
+                "type": "string",
+                "nullable": true,
+                "description": "Sub-id 2 of the credited click"
+              },
+              "sub_id_3": {
+                "type": "string",
+                "nullable": true,
+                "description": "Sub-id 3 of the credited click"
+              },
+              "sub_id_4": {
+                "type": "string",
+                "nullable": true,
+                "description": "Sub-id 4 of the credited click"
+              },
+              "sub_id_5": {
+                "type": "string",
+                "nullable": true,
+                "description": "Sub-id 5 of the credited click"
+              },
+              "device_type": {
+                "type": "string",
+                "nullable": true,
+                "description": "Device of the credited click"
+              },
+              "country": {
+                "type": "string",
+                "nullable": true,
+                "description": "Country of the credited click (ISO 3166-1 alpha-2)"
+              }
+            },
+            "additionalProperties": false
+          },
+          "metrics": {
+            "type": "object",
+            "nullable": true,
+            "description": "Revenue, commission and margin totals. Null until referral metrics have been calculated. Refunds and zero-amount sales can produce metrics even without a paid sale.",
+            "properties": {
+              "new_revenue": {
+                "type": "integer",
+                "description": "Revenue of the first order, in cents of the account currency (exchange rate of the payment day)"
+              },
+              "recurring_revenue": {
+                "type": "integer",
+                "description": "Revenue of the later payments, in cents of the account currency (exchange rate of the payment day)"
+              },
+              "refunded_revenue": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Refunded revenue, in cents of the account currency (exchange rate of the payment day); null means a refund was recorded in another currency without a converted amount"
+              },
+              "net_revenue": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Revenue minus refunds, in cents of the account currency (exchange rate of the payment day); null means a refund was recorded in another currency without a converted amount"
+              },
+              "commission_earned": {
+                "type": "integer",
+                "description": "Pending and approved cash commissions, before reversals, in cents of the account currency (exchange rate of the payment day); omitted without read access to commissions"
+              },
+              "commission_net": {
+                "type": "integer",
+                "description": "Pending and approved cash commissions, after reversals, in cents of the account currency (exchange rate of the payment day); omitted without read access to commissions"
+              },
+              "commission_paid": {
+                "type": "integer",
+                "description": "Cash commissions in completed payouts, in cents of the account currency (exchange rate of the payment day); omitted without read access to commissions and payouts"
+              },
+              "margin": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Net revenue minus net commission, in cents of the account currency (exchange rate of the payment day); null means a refund was recorded in another currency without a converted amount; omitted without read access to commissions"
+              },
+              "original_currency": {
+                "type": "string",
+                "nullable": true,
+                "description": "Currency of the payments; empty when they used several currencies or a foreign one lacks its original amount"
+              },
+              "original_new_revenue": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Revenue of the first order, in cents of the original currency; empty when the payments used several currencies or a foreign one lacks its original amount"
+              },
+              "original_recurring_revenue": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Revenue of the later payments, in cents of the original currency; empty when the payments used several currencies or a foreign one lacks its original amount"
+              },
+              "original_refunded_revenue": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Refunded revenue, in cents of the original currency; empty when the payments used several currencies or a foreign one lacks its original amount"
+              },
+              "original_net_revenue": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Revenue minus refunds, in cents of the original currency; empty when the payments used several currencies or a foreign one lacks its original amount"
+              },
+              "payments_count": {
+                "type": "integer",
+                "description": "Number of payments, sales of more than zero (a $0 sale doesn't count)"
+              },
+              "refunds_count": {
+                "type": "integer",
+                "description": "Number of refunds"
+              },
+              "first_payment_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true,
+                "description": "Time of the first payment"
+              },
+              "last_payment_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true,
+                "description": "Time of the last payment"
+              }
+            },
+            "additionalProperties": false
           }
         }
       },
