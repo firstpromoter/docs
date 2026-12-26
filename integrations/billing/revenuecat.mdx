@@ -1,0 +1,310 @@
+---
+title: "RevenueCat"
+description: "Credit affiliates for in-app purchases, renewals, and refunds reported by RevenueCat."
+---
+
+Give affiliates a code customers can enter in your app, share a FirstPromoter-hosted download page, or reuse your branded referral links. The code identifies the affiliate. RevenueCat reports the purchase, and FirstPromoter calculates the commission using your campaign rules.
+
+The integration is in beta and supports the App Store, Mac App Store, Google Play, and Amazon. You'll need access to the app's code and a RevenueCat project with webhooks. [RevenueCat webhook requirements](https://www.revenuecat.com/docs/integrations/webhooks)
+
+## Connect RevenueCat
+
+1. In FirstPromoter, open [Settings → Integrations](https://login.firstpromoter.com?redirect=%2Fsettings%2Fintegrations). Under **Billing and revenue**, choose **RevenueCat → Setup**. Use an account with permission to edit integrations.
+2. In your RevenueCat project, open **Integrations → Webhooks → Add new configuration**. Name it **FirstPromoter**. Copy the **Webhook URL** and **Authorization header value** from FirstPromoter into their corresponding fields in RevenueCat. Paste the authorization value exactly as shown. Select your app and **Production** events, leave the event types unfiltered, and save.
+3. Choose whether to **Exclude app store fees** or **Exclude tax**, then click **Turn on tracking**. The status changes to **Connected**.
+
+The **Authorization header value** belongs in RevenueCat's webhook configuration. The **Claim signing secret** is for teams using the optional backend endpoint. Keep both out of the app.
+
+## Claim a referral before purchase
+
+### Offer a hosted download page
+
+In **RevenueCat → Setup → Hosted referral links**, enter your numeric **App Store app ID**, your **Google Play package name**, or both. Save and turn on tracking. Enter an **Affiliate referral ID** and choose **Copy hosted link**. Each affiliate’s link uses this format:
+
+```text
+https://fprom.com/t/YOUR_ACCOUNT_ID/AFFILIATE_REF_ID
+```
+
+Replace the first value with your public **Account ID (cid)** and the second with the affiliate’s referral ID. The page shows a copyable code and a button for each configured store. Android can recover the code from Google Play on first open. After a fresh iOS install, offer a referral code field in onboarding. Link previews can load the page. Copying the code or choosing a store reports a click when the browser can deliver it. FirstPromoter checks the code when RevenueCat reports the purchase. Clearing both store fields or disconnecting retires the hosted pages after the updated settings reach the edge.
+
+### Use a branded link or code entry
+
+A team with only an app can also offer code entry directly. To open an installed app from a branded link such as `https://yourapp.example/invite?fpr=jane20`, associate the shared host and path with your app. A short link that redirects to that URL can open in the browser first. Test the exact link your affiliates will share.
+
+| How the customer arrives | Where your app gets the code |
+| --- | --- |
+| Opens a FirstPromoter-hosted link | The download page displays the affiliate’s referral ID. Its Google Play button carries that ID in the install referrer. |
+| Enters a code in the app | The affiliate's FirstPromoter promo code or referral ID. For example, `JANE20` and `jane20` match the same unique code. |
+| Opens a branded link with the app installed | Read the referral ID from the incoming Universal Link or Android App Link. For the example above, the ID is `jane20`. Use the parameter your program generates, such as `fpr` or `fp_ref`. [Set up mobile deep links](/guides/mobile-deep-linking) |
+| Installs through Google Play | Your landing page can forward the code in the Play Store URL's `referrer` parameter. Read it on first open with [Google Play Install Referrer](https://developer.android.com/google/play/installreferrer). |
+| Installs through the App Store | Invite the customer to enter the affiliate's code during onboarding, or use the referral ID your deferred deep-link provider delivers on first open. [Track referrals across an install](/guides/mobile-attribution-providers) |
+
+For a landing page on your own domain, your team controls the store buttons and code shown there. For example, an Android store button for affiliate `jane20` can link to `https://play.google.com/store/apps/details?id=com.example.app&referrer=fpr%3Djane20`. The app reads `fpr=jane20` on first open. The billing integration credits the affiliate by code. A recorded click is optional.
+
+```mermaid
+sequenceDiagram
+    actor Customer
+    participant Web as Download page
+    participant App as Your app
+    alt App installed and link associated
+        Customer->>App: Open affiliate link
+        App->>App: Read referral ID from URL
+    else Hosted page or fresh install
+        Customer->>Web: Open hosted link or branded landing page
+        Web-->>Customer: Show code and store link
+        Customer->>App: Install and open
+        alt Configured Play referrer or deferred-link provider
+            App->>App: Recover referral ID on first open
+        else Code entry
+            Customer->>App: Enter affiliate code
+        end
+    end
+```
+
+### Configure the native SDK
+
+The [Swift SDK](https://github.com/firstpromoter/swift-sdk) and [Kotlin SDK](https://github.com/firstpromoter/kotlin-sdk) target version 1.0.0. Follow the installation instructions in the repository for your platform. You can also use the direct RevenueCat examples below. The native SDKs use the public **Account ID (cid)** from **RevenueCat → Setup** at app startup. Configure RevenueCat separately with its own SDK key.
+
+<CodeGroup>
+```swift Swift
+FirstPromoter.configure(cid: "YOUR_ACCOUNT_ID")
+```
+```kotlin Kotlin
+FirstPromoter.configure(cid = "YOUR_ACCOUNT_ID")
+```
+</CodeGroup>
+
+After RevenueCat is configured, obtain a referral customer for the same App User ID. Capture a code during onboarding and sync before checkout. A failed sync keeps the pending value for another attempt.
+
+<CodeGroup>
+```swift Swift
+let referral = try FirstPromoter.customer(appUserID: Purchases.shared.appUserID)
+referral.capture(code: enteredCode)
+try await referral.sync(currentAppUserID: { Purchases.shared.appUserID }) { attributes in
+    Purchases.shared.attribution.setAttributes(attributes)
+    _ = try await Purchases.shared.syncAttributesAndOfferingsIfNeeded()
+}
+```
+```kotlin Kotlin
+val referral = FirstPromoter.customer(context, Purchases.sharedInstance.appUserID)
+referral.capture(enteredCode)
+referral.sync({ Purchases.sharedInstance.appUserID }) { attributes ->
+    Purchases.sharedInstance.setAttributes(attributes)
+    Purchases.sharedInstance.awaitSyncAttributesAndOfferingsIfNeeded()
+}
+```
+</CodeGroup>
+
+For branded app links, configure your trusted host and pass genuine cold or warm opens to `handleOpenURL`. On Android call `captureInstallReferrer(context)` on first open to recover a hosted link’s referral ID. Use a new referral customer after switching RevenueCat users. Both SDK READMEs include the link handlers.
+
+### Set the code in RevenueCat without a backend
+
+If your team has only an app, add an optional **Referral code** field to onboarding. A website is optional. If you also handle affiliate links, pass the referral ID from the link through the same code path. Configure RevenueCat for the customer who will make the purchase. Keep its anonymous App User ID or use an unguessable custom ID such as a random UUID.
+
+Save the code as the RevenueCat customer attribute `fpr`. Do this before presenting checkout and wait for the SDK's sync call to complete. [RevenueCat customer attributes](https://www.revenuecat.com/docs/customers/customer-attributes)
+
+<CodeGroup>
+```swift Swift
+import RevenueCat
+
+func saveReferralCode(_ code: String) async throws {
+    Purchases.shared.attribution.setAttributes(["fpr": code])
+    _ = try await Purchases.shared.syncAttributesAndOfferingsIfNeeded()
+}
+```
+```kotlin Kotlin
+import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.awaitSyncAttributesAndOfferingsIfNeeded
+
+suspend fun saveReferralCode(code: String) {
+    Purchases.sharedInstance.setAttributes(mapOf("fpr" to code))
+    Purchases.sharedInstance.awaitSyncAttributesAndOfferingsIfNeeded()
+}
+```
+```ts React Native
+import Purchases from "react-native-purchases";
+
+async function saveReferralCode(code: string) {
+  await Purchases.setAttributes({ fpr: code });
+  await Purchases.syncAttributesAndOfferingsIfNeeded();
+}
+```
+```dart Flutter
+import 'package:purchases_flutter/purchases_flutter.dart';
+
+Future<void> saveReferralCode(String code) async {
+  await Purchases.setAttributes({'fpr': code});
+  await Purchases.syncAttributesAndOfferingsIfNeeded();
+}
+```
+</CodeGroup>
+
+FirstPromoter records the referral when an eligible RevenueCat webhook delivers a valid code. A free trial can record a signup, and the first paid purchase can then earn a commission. Saving the attribute in the app gives no immediate confirmation that the code exists. An unknown or ambiguous code makes no new referral. An existing referral keeps its affiliate.
+
+```mermaid
+sequenceDiagram
+    participant App as Your app
+    participant RC as RevenueCat
+    participant FP as FirstPromoter
+    App->>RC: Set fpr for the current App User ID and sync
+    RC-->>App: Sync completes
+    App->>RC: Start trial or complete purchase
+    RC->>FP: Authenticated production webhook with user ID and fpr
+    FP->>FP: Keep existing referral or resolve code
+    opt Matched referral and paid purchase
+        FP->>FP: Record sale and apply campaign rules
+    end
+```
+
+### Check a code immediately with your backend
+
+Send the code to your backend using the user's authenticated session. The same flow works in Swift, Kotlin, React Native, and Flutter. Look up the signed-in user's RevenueCat App User ID on the server. Use RevenueCat's anonymous ID if your backend has already associated it with the user, or use an unguessable custom ID such as a random UUID. Preserve the ID's capitalization. [RevenueCat App User IDs](https://www.revenuecat.com/docs/customers/identifying-customers)
+
+Give your backend developer the **Account ID (cid)** and **Claim signing secret** from the FirstPromoter setup form. For a new referral, wait for the claim to succeed before the customer starts checkout. A later claim won't automatically credit a purchase that FirstPromoter already processed without a matching referral.
+
+```mermaid
+sequenceDiagram
+    participant App as Your app
+    participant Server as Your backend
+    participant FP as FirstPromoter
+    App->>Server: Send code with signed-in session
+    Server->>Server: Look up RevenueCat App User ID
+    Server->>FP: Submit signed mobile claim
+    FP-->>Server: Claim result
+    Server-->>App: Show result before checkout
+```
+
+#### Sign and submit the claim
+
+Call `POST https://api.firstpromoter.com/api/v2/mobile/claim` with a JSON body. The signature is a hex-encoded HMAC-SHA256 of the UTF-8 string `app_user_id:timestamp`, using your **Claim signing secret** as the key. Use the current Unix time in **seconds**. FirstPromoter accepts timestamps within 10 minutes of its clock. This limit applies to the signed request. The integration has no claim deadline measured from the app's first open.
+
+<CodeGroup>
+```js Node.js
+import { createHmac } from "node:crypto";
+
+// Call after authenticating the user. Load their RevenueCat ID from your records.
+export async function claimReferral(currentUser, code) {
+  const appUserId = currentUser.revenueCatAppUserId;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = createHmac("sha256", process.env.FIRSTPROMOTER_CLAIM_SIGNING_SECRET)
+    .update(`${appUserId}:${timestamp}`, "utf8")
+    .digest("hex");
+
+  return fetch("https://api.firstpromoter.com/api/v2/mobile/claim", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      cid: process.env.FIRSTPROMOTER_ACCOUNT_ID,
+      app_user_id: appUserId,
+      code,
+      timestamp,
+      signature
+    })
+  });
+}
+```
+```sh cURL with Python 3
+# On your backend, set APP_USER_ID from the authenticated user's record
+# and REFERRAL_CODE to the code they entered.
+python3 - <<'PY' | curl --silent --show-error --include \
+  'https://api.firstpromoter.com/api/v2/mobile/claim' \
+  --header 'Content-Type: application/json' --data-binary @-
+import hmac
+import json
+import os
+import time
+
+user_id = os.environ["APP_USER_ID"]
+timestamp = int(time.time())
+signature = hmac.new(
+    os.environ["FIRSTPROMOTER_CLAIM_SIGNING_SECRET"].encode(),
+    f"{user_id}:{timestamp}".encode(),
+    "sha256",
+).hexdigest()
+print(json.dumps({
+    "cid": os.environ["FIRSTPROMOTER_ACCOUNT_ID"],
+    "app_user_id": user_id,
+    "code": os.environ["REFERRAL_CODE"],
+    "timestamp": timestamp,
+    "signature": signature,
+}))
+PY
+```
+</CodeGroup>
+
+#### Send the code from your app
+
+In the examples below, `/referral-claims` is a route **you implement on your backend**. It authenticates the session, submits the signed claim, and returns FirstPromoter's status and response body. Replace the example domain and use your app's usual session credentials.
+
+<CodeGroup>
+```swift Swift (iOS)
+import Foundation
+
+func claimReferral(code: String, sessionToken: String) async throws -> (Data, URLResponse) {
+    let url = URL(string: "https://your-backend.example/referral-claims")!
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(["code": code])
+    return try await URLSession.shared.data(for: request)
+}
+```
+```kotlin Kotlin (Android, OkHttp)
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+fun claimReferral(client: OkHttpClient, code: String, sessionToken: String, callback: Callback) {
+    val json = JSONObject().put("code", code).toString()
+    val request = Request.Builder()
+        .url("https://your-backend.example/referral-claims")
+        .header("Authorization", "Bearer $sessionToken")
+        .post(json.toRequestBody("application/json".toMediaType()))
+        .build()
+    client.newCall(request).enqueue(callback)
+}
+```
+</CodeGroup>
+
+| Response | What to do |
+| --- | --- |
+| `201 Created` | The claim succeeded. The response includes `app_user_id` and the affiliate's `ref_id`. |
+| `401 Unauthorized` | Check the signing secret and generate a fresh timestamp and signature. |
+| `403 Forbidden` | Check that RevenueCat tracking is on and your account can use tracking. |
+| `404 Not Found` | Check the account ID and the code. Use a FirstPromoter referral ID or promo code. Stripe promotion codes are unsupported. |
+| `409 Conflict` | `already_claimed` means the user already has a referral. Repeating a successful claim also returns this code. For `ambiguous_code`, ask for the affiliate's unique referral ID. |
+| `422 Unprocessable Content` | Supply a nonblank `app_user_id` (up to 100 characters) and `code` (up to 255). |
+| `429 Too Many Requests` | Wait for the `Retry-After` interval. Limits are 20 requests per minute per IP and 300 per minute per account. Claims sent from one backend IP share its limit. |
+
+If you already record signups through the [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups), using the RevenueCat App User ID as the referral's `uid` lets purchases match that referral directly. FirstPromoter also checks the original App User ID and aliases. When your account allows email matching, the subscriber's `$email` in a webhook can match an existing referral.
+
+## What FirstPromoter tracks
+
+| RevenueCat event | Result in FirstPromoter |
+| --- | --- |
+| `INITIAL_PURCHASE`, `RENEWAL`, `NON_RENEWING_PURCHASE` | A paid purchase records a sale for the matched referral. A free trial earns no commission until a paid transaction arrives. |
+| `CANCELLATION` with `cancel_reason: CUSTOMER_SUPPORT` | Reverses the refunded share of the commission on the matching RevenueCat sale. Turning off auto-renew alone leaves the referral active. |
+| `EXPIRATION` | Cancels the referral unless it has a newer purchase of the same product that still has an unrefunded balance. |
+| `TRANSFER` | Moves an existing referral to the destination App User ID if the destination has no referral of its own. |
+
+FirstPromoter skips sandbox purchases (including RevenueCat's Test Store), family-shared copies, promotional grants, and web billing purchases through Stripe, Paddle, or RevenueCat Billing. A `PRODUCT_CHANGE` alone creates no sale. A `REFUND_REVERSED` event does not automatically reinstate a commission.
+
+### Amounts and refunds
+
+FirstPromoter uses the price in the customer's purchase currency. If RevenueCat omits that price or its currency, FirstPromoter uses RevenueCat's USD price. Amounts in a different currency are converted to your FirstPromoter account currency.
+
+Both commission settings are off by default, so commissions use the gross purchase price. Each setting subtracts RevenueCat's estimate for that fee or tax. For example, on a $10 sale with a $3 store fee and $1 tax, turning on both settings gives your campaign a $6 commission base.
+
+A refund uses the original sale's basis even if you change those settings later. For a percentage commission of $3, a half refund generates a negative commission of $1.50. [How FirstPromoter tracks refunds](/api-reference-v2/api-admin/tracking-api/refund)
+
+## Verify or disconnect
+
+1. Send a test webhook from RevenueCat after turning tracking on. Look for an HTTP `200` in RevenueCat's delivery history. This verifies the connection. Test events and sandbox purchases create no sale.
+2. Use a fresh app user. For a signed backend claim, check **Referrals** in FirstPromoter for the signup as soon as the claim succeeds. For app-only attribution, confirm that the customer's RevenueCat profile shows `fpr`. Then check that the eligible production event includes it under `event.subscriber_attributes.fpr.value`.
+3. After FirstPromoter processes the event, check **Referrals** for the expected affiliate. A free trial earns no commission. For a paid purchase, check the referral's sale and the affiliate's commission.
+
+To pause tracking, choose **Disconnect** on the RevenueCat setup page. FirstPromoter refuses new claims and webhook deliveries while disconnected. Turning tracking back on reuses your webhook URL and credentials. If you choose **Replace** for either secret and save, update RevenueCat or your backend immediately because the old value stops working.

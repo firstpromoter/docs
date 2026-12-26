@@ -27,18 +27,14 @@ Think of it as the app writing down "Joe sent this person" when they arrive, and
 
 ## Which setup do you need?
 
+If you bill through RevenueCat, a customer can type an affiliate code, open a branded referral link, or visit a [FirstPromoter-hosted download page](/integrations/billing/revenuecat#offer-a-hosted-download-page). Use the link setup below if you want the app to read the code automatically. Then [set the code in RevenueCat](/integrations/billing/revenuecat#set-the-code-in-revenuecat-without-a-backend) before checkout. This path requires no merchant backend.
+
 The setup depends on one question: **do the people your affiliates refer already have your app installed?**
 
 | Situation | What happens when they tap the link | What you need |
 |---|---|---|
 | **They already have the app** | The app opens directly and can read the affiliate's code | This guide (Part 2) |
-| **They don't have the app yet** | They go to the App Store or Google Play first, and the affiliate's code is lost on the way | This guide **plus** a [mobile attribution provider](/guides/mobile-attribution-providers) such as Branch or AppsFlyer |
-
-<Note>
-  Most affiliate programs bring in **new** users, so most mobile apps need the second setup. The App Store and Google Play don't pass link details through to a newly installed app. This is a limit of iOS and Android, not of FirstPromoter, and every affiliate tool runs into it.
-</Note>
-
-If you're unsure, start with this guide. Everything here is also needed for the second setup, so none of the work is wasted.
+| **They install from a store** | The app needs a way to recover the code on first open | Use code entry, Google Play Install Referrer on Android, or a [deferred deep-link provider](/guides/mobile-attribution-providers). |
 
 ## Who does what
 
@@ -47,7 +43,7 @@ If you're unsure, start with this guide. Everything here is also needed for the 
     Use the table above. If most referred users will be installing your app for the first time, also read [Mobile Attribution Providers](/guides/mobile-attribution-providers).
   </Step>
   <Step title="You: collect your FirstPromoter details">
-    In your FirstPromoter dashboard, go to **Settings → Integrations → Manage API keys**. Copy your **Account ID**, and create an **API key** if you don't have one. Share these with your developer through a secure channel such as a password manager, never in a public chat or email thread.
+    For RevenueCat, connect the webhook in [RevenueCat setup](/integrations/billing/revenuecat#connect-revenuecat). For Tracking API integrations, go to **Settings → Integrations → Manage API keys**. Copy your **Account ID**, and create an **API key** if you don't have one. Share these with your developer through a secure channel such as a password manager, never in a public chat or email thread.
   </Step>
   <Step title="Your developer: make affiliate links open the app">
     They set up your website address so that tapping an affiliate link opens the app instead of a web page, when the app is installed.
@@ -56,7 +52,7 @@ If you're unsure, start with this guide. Everything here is also needed for the 
     The app reads the affiliate's code from the link and stores it on the phone.
   </Step>
   <Step title="Your developer: send signups and payments to FirstPromoter">
-    When the person signs up or pays, your **server** (not the app) sends the saved code to FirstPromoter.
+    RevenueCat apps set `fpr` before checkout. RevenueCat then reports the purchase. With the Tracking API, your server reports the signup and payments.
   </Step>
   <Step title="You: test it">
     Follow [How to check it's working](#how-to-check-its-working) below.
@@ -70,13 +66,15 @@ Copy this checklist into your ticket or message:
 <Accordion title="Developer checklist (copy and paste)">
   - Make our affiliate links (for example `https://yourapp.com/?fpr=joe13`) open the app when it's installed, using Universal Links on iOS and App Links on Android.
   - When the app opens from a link, read the `fpr` value and save it on the device.
-  - Send the saved value to our backend when the user signs up.
-  - From our backend, call FirstPromoter's Tracking API: `/track/signup` at signup with the saved value as `ref_id`, and `/track/sale` for each payment.
+  - With RevenueCat, set and sync the customer's `fpr` attribute before checkout. Follow the [RevenueCat guide](/integrations/billing/revenuecat) to verify the referral and purchase.
+  - If we use the Tracking API for billing, send the saved value to our backend and call `/track/signup` at signup with the saved value as `ref_id`, and `/track/sale` for each payment.
   - Keep the FirstPromoter API key on the server only. Never put it inside the app.
   - Full instructions: Part 2 of this page.
 </Accordion>
 
 ## How to check it's working
+
+For RevenueCat apps, follow [Verify or disconnect](/integrations/billing/revenuecat#verify-or-disconnect) after testing the link. The steps below verify a Tracking API signup.
 
 Once your developer says it's ready, test it yourself on a real phone:
 
@@ -95,16 +93,18 @@ If the link opens a web browser instead of the app, or the referral doesn't appe
     The link-to-app setup (Universal Links or App Links) isn't working yet. This is the most common issue and it's a developer fix: usually one of the two small setup files on your website is missing or set up incorrectly. Note that links tapped *inside* some apps (Instagram, Facebook, some email apps) may open their own built-in browser regardless. That's a limit of those apps.
   </Accordion>
   <Accordion title="The signup doesn't show up in Referrals">
-    Check with your developer that the signup call to FirstPromoter includes the saved affiliate code as `ref_id`, and that it's sent from your server with the right Account ID and API key. FirstPromoter only shows signups that came from a referral, so a signup without a code won't appear.
+    With RevenueCat, check the customer's `fpr` attribute and the first eligible production webhook. Saving a code on the phone alone creates no referral. Follow the [RevenueCat verification steps](/integrations/billing/revenuecat#verify-or-disconnect).
+
+    With the Tracking API, check that the signup call includes the saved affiliate code as `ref_id` and that your server sends it with the right Account ID and API key.
   </Accordion>
   <Accordion title="Referrals appear, but sales don't">
-    Sales need a separate call each time a payment succeeds, including renewals. App Store and Google Play purchases usually need your server to confirm the payment first (for example through the store's server notifications), then call FirstPromoter.
+    With RevenueCat, check the paid production event in RevenueCat’s webhook delivery history. With the Tracking API, your server sends a sale each time a payment succeeds, including renewals.
   </Accordion>
   <Accordion title="Affiliates see fewer clicks than expected">
     On a website, FirstPromoter counts a click when the referral link loads your site. When the link opens your app directly, your website never loads, so that click may not be counted. Signups and sales are still credited correctly.
   </Accordion>
   <Accordion title="People who install the app for the first time aren't credited">
-    That's expected with this setup alone. See [Mobile Attribution Providers](/guides/mobile-attribution-providers) to cover new installs.
+    Offer code entry during onboarding, pass the code through Google Play Install Referrer on Android, or configure a [deferred deep-link provider](/guides/mobile-attribution-providers).
   </Accordion>
 </AccordionGroup>
 
@@ -116,7 +116,7 @@ If the link opens a web browser instead of the app, or the referral doesn't appe
 | **Referral ID / ref ID** | The affiliate's code in that link (`joe13` in the example) |
 | **Deep link** | A link that opens a specific app instead of a web page |
 | **Universal Links / App Links** | Apple's and Google's names for deep links that use your normal website address |
-| **Deferred deep linking** | Keeping the link's details through an App Store or Google Play install. Needs an attribution provider |
+| **Deferred deep linking** | Delivering the original link details on first open after installation, for example through a provider or a configured Google Play install referrer |
 | **Tracking API** | The way your server tells FirstPromoter about signups and sales |
 | **Backend / server** | The part of your product that runs on your own computers, not on the user's phone |
 
@@ -124,7 +124,7 @@ If the link opens a web browser instead of the app, or the referral doesn't appe
 
 # Part 2: Developer guide
 
-This part covers the case where the app is already installed. For new installs, add a provider as described in [Mobile Attribution Providers](/guides/mobile-attribution-providers). The capture and reporting steps below stay the same.
+This part covers an installed app. For new installs, the [RevenueCat guide](/integrations/billing/revenuecat#claim-a-referral-before-purchase) diagrams how code entry, a configured Google Play install referrer, or a deferred-link provider supplies the referral.
 
 ## How it works
 
@@ -134,7 +134,7 @@ This part covers the case where the app is already installed. For new installs, 
 | 2. Link opens your app | Configured as a Universal Link (iOS) or App Link (Android) so it opens the app instead of a browser, if installed |
 | 3. App reads the referral ID | Your app extracts `fpr` (or whichever parameter your program uses) from the incoming URL |
 | 4. App stores it | Persist it locally until the user signs up. This replaces the `_fprom_ref` cookie a website would use |
-| 5. Your backend reports it | On signup and purchase, your backend calls FirstPromoter's [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups) with the referral ID |
+| 5. Report the referral | With RevenueCat, the app sets `fpr` before checkout. With the Tracking API, your backend calls FirstPromoter's [Tracking API](/api-reference-v2/api-admin/tracking-api/leads-and-signups) with the referral ID |
 
 <Tip>
   FirstPromoter accepts these referral parameters: `fpr`, `fp_ref`, `via`, `deal`, `ref`, `_from`, `_by`, `_get` and `_go`. Check which one your program's links use and read that one. This guide uses `fpr`.
@@ -247,6 +247,8 @@ Linking.addEventListener('url', ({ url }) => {
 </Tip>
 
 ## Step 3: Report the referral to FirstPromoter
+
+If you bill through RevenueCat, [save the code in RevenueCat](/integrations/billing/revenuecat#set-the-code-in-revenuecat-without-a-backend) before checkout. RevenueCat then reports eligible purchases and renewals automatically. The remaining server-side instructions apply to apps using the Tracking API.
 
 <Warning>
   Never put your FirstPromoter API key in the mobile app. The key can create signups and sales on your account, and anyone who unpacks your app could extract it. Send the stored referral ID from the app to **your own backend** and make the FirstPromoter call from there.
