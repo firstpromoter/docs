@@ -938,12 +938,6 @@
             "description": "ISO date of when the promoter was created",
             "example": "2022-04-26T15:28:24.800Z"
           },
-          "temp_password": {
-            "type": "string",
-            "description": "Temporary password created for the promoter",
-            "nullable": true,
-            "example": "xxxxxxxxxx"
-          },
           "default_promotion_id": {
             "type": "integer",
             "example": 4210919
@@ -1009,11 +1003,6 @@
                 "example": 30700
               }
             }
-          },
-          "auth_token": {
-            "type": "string",
-            "description": "Authentication token generated when the promoter was created",
-            "example": "xxxxxxxxxxxxxx"
           }
         }
       },

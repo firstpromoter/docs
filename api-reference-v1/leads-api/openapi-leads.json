@@ -614,10 +614,6 @@
             "description": "ISO date string at which the promoter signed up",
             "type": "string"
           },
-          "temp_password": {
-            "description": "A temporary password the promoter can use to log in to their dashboard if you don't use authentication tokens(auth_token) to sign promoters in automatically.",
-            "type": "string"
-          },
           "default_promotion_id": {
             "description": "Promoter's default promotion id",
             "type": "number"
@@ -651,10 +647,6 @@
           "paid_balance": {
             "description": "Promoter's paid balance",
             "type": "object"
-          },
-          "auth_token": {
-            "description": "Authentication token generated when the promoter was created",
-            "type": "string"
           }
         }
       },
