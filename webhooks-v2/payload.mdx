@@ -76,6 +76,8 @@ Every webhook request is a `POST` with a `Content-Type: application/json` body. 
 
 <ResponseField name="data" type="object">
   The full serialized state of the resource at the time of the event. The exact fields depend on the `entity_type`. See the examples below.
+
+  For a referral, `data` has the fields of the [referral object](/api-reference-v2/api-admin/referrals/get-referral) except `metrics` and `credited_click`. Those are calculated shortly after the event, so a webhook would carry outdated values; read them from the API instead.
 </ResponseField>
 
 <ResponseField name="timestamp" type="string">
@@ -151,7 +153,18 @@ Every webhook request is a `POST` with a `Content-Type: application/json` body. 
     "uid": "user_ext_id",
     "customer_since": "2025-01-20T14:00:00Z",
     "fraud_check": "no_suspicion",
-    "created_at": "2025-01-18T09:00:00Z"
+    "created_at": "2025-01-18T09:00:00Z",
+    "coupon_code": null,
+    "click_count": 3,
+    "attribution_rule": "last_click",
+    "plan_name": "pro-monthly",
+    "initial_plan_name": "pro-monthly",
+    "starting_mrr": 4900,
+    "mrr": 4900,
+    "first_click_at": "2025-01-16T08:15:00Z",
+    "last_click_at": "2025-01-18T08:45:00Z",
+    "cancelled_at": null,
+    "signup_month": "2025-01"
   },
   "timestamp": "2025-01-20T14:00:05Z"
 }
