@@ -208,6 +208,7 @@
                           "integrations/billing/recurly",
                           "integrations/billing/paddle",
                           "integrations/billing/braintree",
+                          "integrations/billing/revenuecat",
                           "integrations/billing/api"
                         ]
                       },
